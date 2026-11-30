@@ -33,7 +33,7 @@
 
 \title{\textsf{NOISE} \textcolor{violet}{\textbf{PADIFIER}}\\[4pt]
 \large User manual and description of the algorithm}
-\author{Version 1.4.0}
+\author{Version 1.5.0}
 \date{}
 
 \begin{document}
@@ -87,7 +87,7 @@ BSD-like).
 % ==============================================================================================
 \section{Installation}
 
-\paragraph{Windows.} Run the installer \texttt{Noise-Padifier-1.4.0-setup.exe}. It installs the
+\paragraph{Windows.} Run the installer \texttt{Noise-Padifier-1.5.0-setup.exe}. It installs the
 VST3 (required) and, if ticked, the CLAP and the user manuals (English and French), then adds an
 uninstaller (``Apps and features''). By hand, copy:
 \begin{itemize}
@@ -124,7 +124,8 @@ the user in place (section~\ref{sec:files}).
 
 The window (1200 × 760 points, resizable with its proportions kept, sharp on high-density screens)
 reads from left to right in the order of the signal: five numbered sections linked by arrows,
-then, at the bottom, the map of the response, the spectrum of the pad and the meters. Every element
+then, at the bottom, the map of the response, the spectrum of the pad, the meters and under them
+the IMAGE block. The knobs of a section all have the same size. Every element
 has a tooltip on hover; for a knob, its title gives the detailed value. A knob without effect with
 the other settings is drawn faint (for example NOTE when TUNE is OFF); it can still be used.
 
@@ -147,19 +148,21 @@ the other settings is drawn faint (for example NOTE when TUNE is OFF); it can st
 \item[DUSK | PEARL.] Dark or light theme, with no effect on the sound; it is a preference of the
   computer, shared by all instances and all projects.
 \item[RANDOM.] Draws every setting of a preset at random, each over the whole travel of its knob
-  (lists, seed, note and phases: one of their values); Bypass is kept. The preset shown becomes
+  (lists, seed, note and phases: one of their values); Bypass, the image and its settings (scale,
+  Low, Invert) are kept. The preset shown becomes
   ``Random''. Output may come out high: to come back, copy the current set to the other one
   first (\ctl{A>B}).
 \item[ACTIVE / BYPASSED.] The bypass declared to the host (section~\ref{sec:smoothing}).
 \end{description}
 
 \subsection{Section 1: SOURCE}
-\ctl{COLOUR}, \ctl{DENSITY} and \ctl{SEED}: the noise to start from.
+\ctl{COLOUR}, \ctl{DENSITY} and \ctl{SEED}, one above the other: the noise to start from.
 
 \subsection{Section 2: TUNE}
-The \ctl{OFF | COMB | CHORD} selector, then \ctl{NOTE}, the \ctl{CHORD} list, \ctl{RESONANCE} and
-\ctl{VIBRATO} with, under its value, the box of its phase. Below: the note and its frequency (or
-the notes of the chord) and the ring time of the combs.
+The \ctl{OFF | COMB | CHORD} selector, under it on one line the note and its frequency (or the
+notes of the chord) and the ring time of the combs, then \ctl{NOTE}, the \ctl{CHORD} list,
+\ctl{RESONANCE} and \ctl{VIBRATO} with, under its value, the box of its phase; at the bottom, the
+Shepard glissando: \ctl{SHEPARD} and \ctl{SH. RATE}.
 
 \subsection{Section 3: ENVELOPE}
 \ctl{LENGTH}, \ctl{SWELL}, \ctl{DECAY}, \ctl{DAMPING} and \ctl{BLOOM}. Below: the time of the peak of
@@ -173,21 +176,25 @@ At the top, the LFO: \ctl{LFO RATE}, then the depths \ctl{TONE}, \ctl{RESON}, \c
 LFO and of the pan are in the tooltips of \ctl{LFO RATE} and \ctl{PAN RATE}.
 
 \subsection{Section 5: OUTPUT}
-\ctl{MIX}, \ctl{OUTPUT}, \ctl{LOW CUT}, \ctl{HIGH CUT}, \ctl{PRE-DELAY} and \ctl{WIDTH}.
+\ctl{MIX}, \ctl{OUTPUT}, \ctl{LOW CUT}, \ctl{HIGH CUT}, \ctl{PRE-DELAY}, \ctl{WIDTH}, and the
+\ctl{REVERSE} button.
 
 \subsection{Map, spectrum and meters}
 \begin{itemize}
 \item on the left, the \textbf{time-frequency map} of the response: time from 0 to Length from
   left to right, frequency from 20\,Hz to 20\,kHz from bottom to top, level in colour (0 to
   $-48$\dB, scale on the left). It shows the envelope, Damping, Bloom, the LFO on the colour and on the
-  filters; the light lines are the notes of the combs (harmonics with COMB, the notes of the chord
+  filters, the Shepard glissando and the image, mirrored with REVERSE; the light lines are the notes of the combs (harmonics with COMB, the notes of the chord
   and two harmonics with CHORD), with their vibrato; dashed, the peak of the envelope. The colour
   of the noise is not on it: it is on the spectrum;
 \item on the right, the \textbf{spectrum of the pad}: colour of the noise and filters (at their
   centre when the LFO sweeps them), in dB, the highest point at 0\dB;
 \item below, three peak meters: \ctl{IN} (input), \ctl{PAD} (pad alone, after the filters and
   Width, before the mix), \ctl{OUT} (output), in dBFS; after a peak, the display falls back with a
-  time constant of 0.25\,s.
+  time constant of 0.25\,s;
+\item under the meters, the \textbf{IMAGE} block: the thumbnail of the image (a click loads one),
+  \ctl{LOAD}, \ctl{CLEAR}, \ctl{LOG | LIN}, \ctl{INVERT} and the \ctl{LOW} knob
+  (section~\ref{sec:image}).
 \end{itemize}
 
 \subsection{Using the knobs}
@@ -289,6 +296,17 @@ A4 = 440\,Hz.
 
 \paragraph{Vibrato.} Depth, in semitones, of the LFO on the note of the combs; its rate is LFO
 RATE. Like every motion, it starts at the attack of each sound (section~\ref{sec:lfo}).
+
+\paragraph{Shepard.} Shepard-Risset glissando, an endless rise (or fall): bands of noise an octave
+apart glide along the response under a fixed bell (peak near 630\,Hz, nothing at 20\,Hz and
+20\,kHz); when a band leaves at the top, another one comes in at the bottom. With COMB or CHORD
+the notes glide too: each note is played by two combs an octave apart, crossfaded, and the bands
+follow the octaves of each note. The depth goes from 0 (off) to 100\,\% (only the bands and the
+gliding combs remain). With a chord of four notes the bands almost overlap: the glide is heard
+mostly through the combs.
+
+\paragraph{Sh. rate.} Speed of the glissando, from $-2$ to $+2$ octaves per second: positive, it
+rises; negative, it falls; 0, still bands. No effect while Shepard is at 0.
 
 \subsection{Envelope}
 
@@ -415,6 +433,36 @@ crossfades from the old delay to the new one in 30\,ms.
 \paragraph{Width.} Stereo width of the pad alone: 0\,\% makes it mono, 100\,\% leaves it as it is,
 200\,\% doubles the difference between the channels.
 
+\paragraph{Reverse.} Plays the response backwards once it is made (stereo motion included): every
+sound swells up to the end of the response, as a reverse reverb, and an image is mirrored left to
+right. The envelope knobs keep their meaning on the response before it is reversed; the readout of
+the ENVELOPE section gives the reversed times.
+
+\subsection{Image}\label{sec:image}
+
+\paragraph{Principle.} A picture (PNG, JPEG, BMP, GIF or TGA) is drawn into the response: send a
+short click into the pad and it appears in a spectrum analyser (spectrogram). Time runs left to
+right over the whole length of the response, frequency from LOW (bottom) to 20\,kHz (top); white
+is 0\dB, black $-60$\dB, as is everything outside the image. The image multiplies every other
+treatment (envelope, Damping, filters\ldots): to see it as it is, set Colour, Swell and Decay to 0.
+
+\paragraph{LOAD, CLEAR.} \ctl{LOAD} (or a click on the thumbnail) opens the file browser; the
+picture is reduced to 256 × 128 grey levels (transparent parts on black), stretched over the whole
+response (its proportions are not kept) and saved with the project, not in the presets nor in the
+A/B sets. \ctl{CLEAR} removes it.
+
+\paragraph{LOG | LIN.} Frequency scale of the image, to match that of the analyser: \ctl{LOG},
+octaves of equal height (most analysers); \ctl{LIN}, hertz of equal height (the image fills the
+highs). The map of the interface has a log scale: an image on LIN looks squeezed into its top. On
+LOG, the low end is coarse (bins of 23\,Hz).
+
+\paragraph{INVERT.} Inverts the grey levels: a dark drawing on a light background becomes a light
+drawing on silence (otherwise the light background is played as noise and the drawing is heard as
+a hollow).
+
+\paragraph{Low.} Frequency of the bottom of the image, from 20 to 5,000\,Hz (100\,Hz by default);
+below it, the response is at $-60$\dB.
+
 \section{Presets}\label{sec:presets}
 
 \subsection{Factory presets}
@@ -529,6 +577,13 @@ number of the path). Each goes through the following steps.
   Reson $\cdot\, \ell(t)$ (kept within 0--100\,\%; $g$ computed again every 16 samples while the LFO
   moves it); the outputs of the combs are summed. The combs run on a noise started $\min(T_{60},
   5\,\text{s})$ before $t = 0$ (the longest $T_{60}$), so that they ring steadily from the start.
+  With Shepard $d > 0$, each note is also played by two gliding combs, comb $j$ at $f \cdot
+  2^{\theta_j}$, $\theta_j$ = $r\,t + j$ brought into $[-1, 1)$ ($r$ = Sh. rate), weight
+  $\sin(\frac{\pi}{2}(\theta_j + 1))$: each jumps back two octaves when its weight is zero. Their
+  resonances (output minus input) are scaled to the power of the fixed comb's, $g^2/(1 - g^2)$ for
+  a white input, the pair divided by $\sqrt{1 + 2\rho\, w_0 w_1}$ (an octave apart on the same
+  input they are correlated: $\rho = g/\sqrt{1 + g^2}$, $g$ of the higher one), and mixed
+  $\sqrt{d}$ with $\sqrt{1 - d}$ times that of the fixed comb.
 \item \textbf{Envelope.} Without Damping, Bloom or LFO on the colour or the filters, the envelope $e(t)$ is applied in time:
   rise $\sin^2$ up to $T_a$ = Swell $\cdot$ Length, held at 1 until the start of the fall
   $T_f = \max(L\,(1 - \text{Decay}), T_a)$, then a straight line in dB down to $-60$\dB{} at $L$.
@@ -541,13 +596,21 @@ number of the path). Each goes through the following steps.
   $(\max(f, 20) / 1000)^{\,\text{Tone} \cdot \ell(t)/6.02}$; with the LFO on the filters, the
   magnitudes of the second-order Butterworth filters $1/\sqrt{1 + (f_l/f)^4}$ and
   $1/\sqrt{1 + (f/f_h)^4}$, $f_l = \text{Low cut} \cdot 2^{\,p \cdot \ell(t)}$,
-  $f_h = \text{High cut} \cdot 2^{\,p \cdot \ell(t)}$. Then, in both cases, the $\cos^2$ fade over the last $\min(20\,\text{ms}, L/10)$.
+  $f_h = \text{High cut} \cdot 2^{\,p \cdot \ell(t)}$. With an image, the factor
+  $10^{-60(1 - l)/20}$, $l$ its grey level (bilinear, $1 - l$ with Invert) at $x = t/L$ and
+  $y = \log(f/\text{Low})/\log(f_{\max}/\text{Low})$ (LOG) or $(f - \text{Low})/(f_{\max} -
+  \text{Low})$ (LIN), $f_{\max} = \min(20\,\text{kHz}, f_s/2)$, $-60$\dB{} outside the image. With
+  Shepard, the factor $1 - d + d\, E(f)\, B(f, t)$: bell $E = \frac12 - \frac12 \cos(2\pi
+  \log_2(f/20\,\text{Hz})/\log_2 1000)$ and bands $B = (\frac12 + \frac12 \cos(2\pi(\log_2(f/20\,
+  \text{Hz}) - o - r\,t)))^2$, $o = 0$, or $\log_2(\text{note}/20\,\text{Hz})$ for each note with
+  Tune ($B$ the largest). Then, in both cases, the $\cos^2$ fade over the last $\min(20\,\text{ms}, L/10)$.
 \item \textbf{Normalisation.} Energy 1: $\sum_n h(n)^2 = 1$.
 \end{enumerate}
 Then output $o$ is made of the direct path $\times \cos(c\,\pi/4)$ and the crossed path $\times
 \sin(c\,\pi/4)$, $c$ = Cross: an input with independent channels keeps its level. Last, the stereo
 motion multiplies the left output by $\sqrt{2} \cos a$ and the right one by $\sqrt{2} \sin a$,
-$a = \frac{\pi}{4}(1 + \text{Pan depth} \cdot \sin(2\pi\, \text{Pan rate}\; t))$.
+$a = \frac{\pi}{4}(1 + \text{Pan depth} \cdot \sin(2\pi\, \text{Pan rate}\; t))$. With Reverse,
+every response is then reversed: $h(n) \to h(N - 1 - n)$.
 Everywhere, $\ell(t) = \sin(2\pi\, \text{LFO rate}\; t + \varphi)$, $\varphi$ the phase of the target
 (0, $\pi/2$, $\pi$ or $3\pi/2$).
 
@@ -556,8 +619,8 @@ whatever the settings. An isolated note, on the other hand, is smeared: its peak
 more as the response is long, its energy is kept.
 
 The streams are computed in parallel, in threads of the plugin. A rebuild takes 0.02\,s with the
-default settings; in the worst case (30\,s, a chord of four notes, every treatment, Cross),
-0.66\,s at 48\,kHz and 2.7\,s at 192\,kHz, with up to 620\,MB of transient memory at 192\,kHz. Each treatment is checked by the tests on the
+default settings; in the worst case (30\,s, a chord of four notes, every treatment, an image and
+Shepard, Cross), 0.78\,s at 48\,kHz and 3.0\,s at 192\,kHz, with up to 620\,MB of transient memory at 192\,kHz. Each treatment is checked by the tests on the
 responses made, against its law (colour within 0.7\dB{} per octave, damping within 0.8\dB, bloom
 within 0.15\,s, vibrato within 0.4\,Hz\ldots).
 
@@ -757,12 +820,21 @@ computation and gives the host its own state back on return.
 \item[Texture.] If one frequency stands out too much on a sustained sound, change Seed.
 \item[Mono.] The pad is very wide; check in mono and reduce Width if the mix gets hollow.
 \item[Comparing two settings.] Set A, copy it to B (\ctl{A>B}), change B, then switch A | B.
+\item[A picture in a spectrogram.] Colour, Swell and Decay at 0, Mix 100\,\%, a picture on LOG
+  with Low near 100\,Hz, then a short click at the input: the picture appears in the analyser
+  (same frequency scale, Length = time shown). A logo on a transparent or black background works
+  best; a photo with a light background needs INVERT.
+\item[An endless rise.] Tuned drone or Chord pad, SHEPARD 60 to 100\,\%, SH. RATE $\pm$0.1 to
+  0.3 octave per second, a long Length: each note seems to rise (or fall) without ever arriving.
+\item[Reverse reverb.] REVERSE with a low Swell and a high Decay: each sound is preceded by a swell
+  that stops on it (place it Length ahead).
 \end{description}
 
 \section{Files, projects and compatibility}\label{sec:files}
 
 \begin{description}
-\item[With the project.] All the settings and the inactive A/B set (state \texttt{ab}). The
+\item[With the project.] All the settings, the inactive A/B set (state \texttt{ab}) and the reduced
+  image (state \texttt{image}, about 44\,kB). The
   settings are read back by their names: adding a setting in a future version does not break a
   project. The response is not saved: it is made again, identical, from the settings.
 \item[On the computer.] The theme in \texttt{padifier.conf} (\texttt{theme=dusk} or
@@ -780,9 +852,12 @@ computation and gives the host its own state back on return.
   \texttt{phasepitch}, \texttt{phasetone}, \texttt{phaseresonance}, \texttt{phasedensity},
   \texttt{phaselowcut}, \texttt{phasehighcut} (0 to 3: 0 to 270°), \texttt{panrate}, \texttt{pandepth}, \texttt{cross},
   \texttt{predelay}, \texttt{lowcut}, \texttt{highcut}, \texttt{width}, \texttt{mix},
-  \texttt{output}), numbers with a decimal point whatever the language of the system. A missing
+  \texttt{output}, \texttt{imagescale}, \texttt{imagelow}, \texttt{imageinvert}, \texttt{reverse},
+  \texttt{shepard}, \texttt{shepardrate}), numbers with a decimal point whatever the language of the system. A missing
   key takes its default value, a value out of range is brought back within the range, an unknown
   line is ignored. Copying the file is enough to share a preset.
+\item[From 1.4.] Image, Reverse and Shepard are new and off by default: a project or a preset of
+  1.4 sounds the same (A/B sets included).
 \item[From 1.2.] The rhythm gate (Rhythm, Attack, Duty, Release) was removed: a project or a
   preset that used it keeps its other settings, without the gate. The LFO has new targets and a
   phase per target, at zero by default: the sound of a setting of 1.2 does not change.
@@ -800,7 +875,7 @@ computation and gives the host its own state back on return.
 \item Latency of 256 samples: compensated by the host, but audible when playing live through the
   plugin with a very small buffer.
 \item A change of the settings of the response arrives with a slight delay (the time to make it
-  again, up to 2.7\,s in the worst case at 192\,kHz, then at most 0.7\,s until the crossfade); in an offline render faster than real time, an
+  again, up to 3.0\,s in the worst case at 192\,kHz, then at most 0.7\,s until the crossfade); in an offline render faster than real time, an
   automation of these settings may therefore land a little later than on playback.
 \item The motions (LFO, stereo) start at the attack of each sound, not on the time of the
   song.
@@ -810,6 +885,9 @@ computation and gives the host its own state back on return.
 \item Typing on the keyboard (values, preset names) depends on the host: some keep the keyboard
   for themselves.
 \item The host only sees the factory presets.
+\item The image is reduced to 256 × 128 and stretched over the response; it is neither in the
+  presets nor in the A/B sets. Below 200\,Hz the bands of the Shepard glissando merge (resolution
+  of the short-time transform).
 \end{itemize}
 
 % ==============================================================================================
@@ -817,7 +895,7 @@ computation and gives the host its own state back on return.
 FFT: pffft, Julien Pommier, after FFTPACK (Paul Swarztrauber, NCAR). Pseudo-random generator:
 SplitMix64 (Steele, Lea and Flood, 2014). Filters: Robert Bristow-Johnson's formulas (\emph{Audio
 EQ Cookbook}). Plugin framework and interface: DPF (DISTRHO Plugin Framework, ISC), with NanoVG
-(zlib), pugl (ISC), the CLAP headers (MIT) and the DejaVu Sans font. The licence notices of these
+(zlib), stb\_image (public domain, reading pictures), pugl (ISC), the CLAP headers (MIT) and the DejaVu Sans font. The licence notices of these
 components are in \texttt{THIRD\_PARTY\_LICENSES.txt}, installed with the plugin and included in
 every archive.
 

@@ -33,7 +33,7 @@
 
 \title{\textsf{NOISE} \textcolor{violet}{\textbf{PADIFIER}}\\[4pt]
 \large Manuel d'utilisation et description de l'algorithme}
-\author{Version 1.4.0}
+\author{Version 1.5.0}
 \date{}
 
 \begin{document}
@@ -88,7 +88,7 @@ Pommier (licence de FFTPACK, de type BSD).
 % ==============================================================================================
 \section{Installation}
 
-\paragraph{Windows.} Lancer l'installateur \texttt{Noise-Padifier-1.4.0-setup.exe}. Il installe
+\paragraph{Windows.} Lancer l'installateur \texttt{Noise-Padifier-1.5.0-setup.exe}. Il installe
 le VST3 (obligatoire) et, si on le coche, le CLAP et les manuels (français et anglais), puis
 ajoute un désinstalleur (\og Programmes et fonctionnalités\fg). À la main, copier :
 \begin{itemize}
@@ -126,7 +126,8 @@ les préréglages de l'utilisateur (section~\ref{sec:fichiers}).
 La fenêtre (1200 × 760 points, redimensionnable en gardant ses proportions, nette sur les écrans
 à haute densité) se lit de gauche à droite dans l'ordre du signal : cinq sections numérotées
 reliées par des flèches, puis, en bas, la carte de la réponse, le spectre du pad et les
-vu-mètres. Chaque élément a une bulle d'aide au survol ; pour un bouton, son titre donne la valeur
+vu-mètres, et sous eux le bloc IMAGE. Les boutons d'une même section ont la même taille. Chaque
+élément a une bulle d'aide au survol ; pour un bouton, son titre donne la valeur
 détaillée. Un bouton sans effet avec les autres réglages est grisé (par exemple NOTE quand TUNE
 est sur OFF) ; il reste utilisable.
 
@@ -149,19 +150,21 @@ est sur OFF) ; il reste utilisable.
 \item[DUSK | PEARL.] Thème sombre ou clair, sans effet sur le son ; c'est une préférence de
   l'ordinateur, commune à toutes les instances et à tous les projets.
 \item[RANDOM.] Tire au hasard tous les réglages d'un préréglage, chacun sur toute la course de
-  son bouton (listes, graine, note et phases : une de leurs valeurs) ; Bypass ne change pas. Le
+  son bouton (listes, graine, note et phases : une de leurs valeurs) ; Bypass, l'image et ses
+  réglages (échelle, Low, Invert) ne changent pas. Le
   préréglage affiché devient \og Random\fg. Output peut sortir fort : pour revenir en arrière,
   copier d'abord le jeu courant dans l'autre (\ctl{A>B}).
 \item[ACTIVE / BYPASSED.] Le Bypass déclaré à l'hôte (section~\ref{sec:lissage}).
 \end{description}
 
 \subsection{Section 1 : SOURCE}
-\ctl{COLOUR}, \ctl{DENSITY} et \ctl{SEED} : le bruit de départ.
+\ctl{COLOUR}, \ctl{DENSITY} et \ctl{SEED}, les uns au-dessus des autres : le bruit de départ.
 
 \subsection{Section 2 : TUNE}
-Le sélecteur \ctl{OFF | COMB | CHORD}, puis \ctl{NOTE}, la liste \ctl{CHORD}, \ctl{RESONANCE} et
-\ctl{VIBRATO} avec, sous sa valeur, la case de sa phase. Au-dessous : la note et sa fréquence (ou
-les notes de l'accord) et le temps de résonance des peignes.
+Le sélecteur \ctl{OFF | COMB | CHORD}, sous lui sur une ligne la note et sa fréquence (ou les notes
+de l'accord) et le temps de résonance des peignes, puis \ctl{NOTE}, la liste \ctl{CHORD},
+\ctl{RESONANCE} et \ctl{VIBRATO} avec, sous sa valeur, la case de sa phase ; en bas, le glissando
+de Shepard : \ctl{SHEPARD} et \ctl{SH. RATE}.
 
 \subsection{Section 3 : ENVELOPE}
 \ctl{LENGTH}, \ctl{SWELL}, \ctl{DECAY}, \ctl{DAMPING} et \ctl{BLOOM}. Au-dessous : l'instant du pic
@@ -176,21 +179,25 @@ Les périodes du LFO et du panoramique sont dans les bulles d'aide de \ctl{LFO R
 \ctl{PAN RATE}.
 
 \subsection{Section 5 : OUTPUT}
-\ctl{MIX}, \ctl{OUTPUT}, \ctl{LOW CUT}, \ctl{HIGH CUT}, \ctl{PRE-DELAY} et \ctl{WIDTH}.
+\ctl{MIX}, \ctl{OUTPUT}, \ctl{LOW CUT}, \ctl{HIGH CUT}, \ctl{PRE-DELAY}, \ctl{WIDTH}, et le bouton
+\ctl{REVERSE}.
 
 \subsection{Carte, spectre et vu-mètres}
 \begin{itemize}
 \item à gauche, la \textbf{carte temps-fréquence} de la réponse : le temps de 0 à Length de gauche
   à droite, la fréquence de 20\,Hz à 20\,kHz de bas en haut, le niveau en couleur (de 0 à
   $-48$\dB, échelle à gauche). On y voit l'enveloppe, Damping, Bloom, le LFO sur la couleur et sur les
-  filtres ; les traits clairs sont les notes des peignes (harmoniques en COMB, notes de l'accord et
+  filtres, le glissando de Shepard et l'image, retournés avec REVERSE ; les traits clairs sont les notes des peignes (harmoniques en COMB, notes de l'accord et
   deux harmoniques en CHORD), avec leur vibrato ; en tirets, le pic de l'enveloppe. La couleur du
   bruit n'y figure pas : elle est sur le spectre ;
 \item à droite, le \textbf{spectre du pad} : couleur du bruit et filtres (à leur fréquence
   centrale quand le LFO les balaie), en dB, le point le plus haut à 0\dB ;
 \item au-dessous, trois vu-mètres de crête : \ctl{IN} (entrée), \ctl{PAD} (pad seul, après les
   filtres et Width, avant le mélange), \ctl{OUT} (sortie), en dBFS ; après une crête, l'affichage
-  redescend avec une constante de temps de 0,25\,s.
+  redescend avec une constante de temps de 0,25\,s ;
+\item sous les vu-mètres, le bloc \textbf{IMAGE} : la vignette de l'image (un clic en charge une),
+  \ctl{LOAD}, \ctl{CLEAR}, \ctl{LOG | LIN}, \ctl{INVERT} et le bouton \ctl{LOW}
+  (section~\ref{sec:image}).
 \end{itemize}
 
 \subsection{Manipuler les boutons}
@@ -295,6 +302,17 @@ sinusoïdales.
 
 \paragraph{Vibrato.} Profondeur, en demi-tons, du LFO sur la note des peignes ; sa vitesse est
 LFO RATE. Comme tous les mouvements, il part de l'attaque de chaque son (section~\ref{sec:lfo}).
+
+\paragraph{Shepard.} Glissando de Shepard-Risset, une montée (ou descente) sans fin : des bandes de
+bruit espacées d'une octave glissent le long de la réponse sous une cloche fixe (maximum vers
+630\,Hz, nulle à 20\,Hz et 20\,kHz) ; quand une bande sort par le haut, une autre entre par le bas.
+Avec COMB ou CHORD, les notes glissent aussi : chaque note est jouée par deux peignes à une octave
+d'écart, fondus l'un dans l'autre, et les bandes suivent les octaves de chaque note. La profondeur
+va de 0 (coupé) à 100\,\% (il ne reste que les bandes et les peignes qui glissent). Avec un accord
+de quatre notes, les bandes se recouvrent presque : le glissement s'entend surtout par les peignes.
+
+\paragraph{Sh. rate.} Vitesse du glissando, de $-2$ à $+2$ octaves par seconde : positive, il
+monte ; négative, il descend ; 0, des bandes immobiles. Sans effet quand Shepard est à 0.
 
 \subsection{Envelope}
 
@@ -425,6 +443,37 @@ passe de l'ancien retard au nouveau par un fondu enchaîné de 30\,ms.
 \paragraph{Width.} Largeur stéréo du pad seul : 0\,\% le rend mono, 100\,\% le laisse tel quel,
 200\,\% double la différence entre les canaux.
 
+\paragraph{Reverse.} Joue la réponse à l'envers une fois faite (mouvement stéréo compris) : chaque
+son monte jusqu'à la fin de la réponse, comme une réverbération inversée, et une image est
+retournée de gauche à droite. Les boutons de l'enveloppe gardent leur sens sur la réponse avant
+retournement ; la lecture de la section ENVELOPE donne les instants retournés.
+
+\subsection{Image}\label{sec:image}
+
+\paragraph{Principe.} Une image (PNG, JPEG, BMP, GIF ou TGA) est dessinée dans la réponse : en
+envoyant un clic bref dans le pad, elle apparaît dans un analyseur de spectre (spectrogramme). Le
+temps va de gauche à droite sur toute la longueur de la réponse, la fréquence de LOW (en bas) à
+20\,kHz (en haut) ; le blanc vaut 0\dB, le noir $-60$\dB, de même que tout ce qui est hors de
+l'image. L'image multiplie tous les autres traitements (enveloppe, Damping, filtres\ldots) : pour
+la voir telle quelle, mettre Colour, Swell et Decay à 0.
+
+\paragraph{LOAD, CLEAR.} \ctl{LOAD} (ou un clic sur la vignette) ouvre le sélecteur de fichiers ;
+l'image est réduite à 256 × 128 niveaux de gris (les parties transparentes sur du noir), étirée
+sur toute la réponse (ses proportions ne sont pas gardées) et enregistrée avec le projet, pas dans
+les préréglages ni dans les jeux A/B. \ctl{CLEAR} la retire.
+
+\paragraph{LOG | LIN.} Échelle des fréquences de l'image, à accorder à celle de l'analyseur :
+\ctl{LOG}, octaves de même hauteur (la plupart des analyseurs) ; \ctl{LIN}, hertz de même hauteur
+(l'image remplit l'aigu). La carte de l'interface a une échelle logarithmique : une image en LIN
+y paraît tassée vers le haut. En LOG, le grave est grossier (cases de 23\,Hz).
+
+\paragraph{INVERT.} Inverse les niveaux de gris : un dessin sombre sur fond clair devient un dessin
+clair sur du silence (sans quoi le fond clair est joué comme du bruit et le dessin s'entend en
+creux).
+
+\paragraph{Low.} Fréquence du bas de l'image, de 20 à 5\,000\,Hz (100\,Hz par défaut) ; au-dessous,
+la réponse est à $-60$\dB.
+
 \section{Préréglages}\label{sec:prereglages}
 
 \subsection{Préréglages d'usine}
@@ -539,7 +588,14 @@ $N = \mathrm{round}(\text{Length} \cdot f_s)$ échantillons, à partir d'un brui
   résonance de Resonance $+$ Reson $\cdot\, \ell(t)$ (bornée à 0--100\,\% ; $g$ recalculé tous les
   16 échantillons quand le LFO le fait varier) ; les sorties des peignes sont additionnées. Les
   peignes tournent sur un bruit commencé $\min(T_{60}, 5\,\text{s})$ avant $t = 0$ ($T_{60}$ le plus
-  long), pour résonner régulièrement dès le début.
+  long), pour résonner régulièrement dès le début. Avec Shepard $d > 0$, chaque note est aussi
+  jouée par deux peignes glissants, le peigne $j$ à $f \cdot 2^{\theta_j}$, $\theta_j$ =
+  $r\,t + j$ ramené dans $[-1, 1[$ ($r$ = Sh. rate), de poids $\sin(\frac{\pi}{2}(\theta_j + 1))$ :
+  chacun repart deux octaves plus loin quand son poids est nul. Leurs résonances (sortie moins
+  entrée) sont ramenées à la puissance de celle du peigne fixe, $g^2/(1 - g^2)$ pour une entrée
+  blanche, la paire divisée par $\sqrt{1 + 2\rho\, w_0 w_1}$ (à une octave d'écart sur la même
+  entrée, elles sont corrélées : $\rho = g/\sqrt{1 + g^2}$, $g$ du plus aigu), et mélangées
+  $\sqrt{d}$ avec $\sqrt{1 - d}$ fois celle du peigne fixe.
 \item \textbf{Enveloppe.} Sans Damping, Bloom ni LFO sur la couleur ou les filtres, l'enveloppe $e(t)$ est appliquée dans le
   temps : montée $\sin^2$ jusqu'à $T_a$ = Swell $\cdot$ Length, tenue à 1 jusqu'au début de la
   descente $T_f = \max(L\,(1 - \text{Decay}), T_a)$, puis droite en dB jusqu'à $-60$\dB{} en $L$.
@@ -552,14 +608,22 @@ $N = \mathrm{round}(\text{Length} \cdot f_s)$ échantillons, à partir d'un brui
   couleur du LFO $(\max(f, 20) / 1000)^{\,\text{Tone} \cdot \ell(t)/6{,}02}$ ; avec le LFO sur les
   filtres, le module des filtres de Butterworth du second ordre $1/\sqrt{1 + (f_l/f)^4}$ et
   $1/\sqrt{1 + (f/f_h)^4}$, $f_l = \text{Low cut} \cdot 2^{\,p \cdot \ell(t)}$,
-  $f_h = \text{High cut} \cdot 2^{\,p \cdot \ell(t)}$.
+  $f_h = \text{High cut} \cdot 2^{\,p \cdot \ell(t)}$. Avec une image, le facteur
+  $10^{-60(1 - l)/20}$, $l$ son niveau de gris (bilinéaire, $1 - l$ avec Invert) en $x = t/L$ et
+  $y = \log(f/\text{Low})/\log(f_{\max}/\text{Low})$ (LOG) ou $(f - \text{Low})/(f_{\max} -
+  \text{Low})$ (LIN), $f_{\max} = \min(20\,\text{kHz}, f_s/2)$, $-60$\dB{} hors de l'image. Avec
+  Shepard, le facteur $1 - d + d\, E(f)\, B(f, t)$ : cloche $E = \frac12 - \frac12 \cos(2\pi
+  \log_2(f/20\,\text{Hz})/\log_2 1000)$ et bandes $B = (\frac12 + \frac12 \cos(2\pi(\log_2(f/20\,
+  \text{Hz}) - o - r\,t)))^2$, $o = 0$, ou $\log_2(\text{note}/20\,\text{Hz})$ pour chaque note avec
+  Tune ($B$ la plus forte).
   Puis, dans les deux cas, le fondu $\cos^2$ des dernières $\min(20\,\text{ms}, L/10)$.
 \item \textbf{Normalisation.} Énergie 1 : $\sum_n h(n)^2 = 1$.
 \end{enumerate}
 Ensuite, la sortie $o$ est faite du trajet direct $\times \cos(c\,\pi/4)$ et du trajet croisé
 $\times \sin(c\,\pi/4)$, $c$ = Cross : une entrée aux canaux indépendants garde son niveau. Enfin,
 le mouvement stéréo multiplie la sortie gauche par $\sqrt{2} \cos a$ et la droite par $\sqrt{2}
-\sin a$, $a = \frac{\pi}{4}(1 + \text{Pan depth} \cdot \sin(2\pi\, \text{Pan rate}\; t))$.
+\sin a$, $a = \frac{\pi}{4}(1 + \text{Pan depth} \cdot \sin(2\pi\, \text{Pan rate}\; t))$. Avec
+Reverse, chaque réponse est alors retournée : $h(n) \to h(N - 1 - n)$.
 Partout, $\ell(t) = \sin(2\pi\, \text{LFO rate}\; t + \varphi)$, $\varphi$ la phase de la cible
 (0, $\pi/2$, $\pi$ ou $3\pi/2$).
 
@@ -569,7 +633,7 @@ baisse d'autant plus que la réponse est longue, son énergie est conservée.
 
 Les flux sont calculés en parallèle, dans des fils du greffon. Une reconstruction prend 0,02\,s
 avec les réglages par défaut ; dans le pire cas (30\,s, accord de quatre notes, tous les
-traitements, Cross), 0,66\,s à 48\,kHz et 2,7\,s à 192\,kHz, avec jusqu'à 620\,Mo de mémoire
+traitements, une image et Shepard, Cross), 0,78\,s à 48\,kHz et 3,0\,s à 192\,kHz, avec jusqu'à 620\,Mo de mémoire
 passagère à 192\,kHz. Chaque traitement est vérifié par
 les tests sur les réponses produites, contre sa loi (couleur à 0,7\dB{} près par octave, damping à
 0,8\dB, bloom à 0,15\,s, vibrato à 0,4\,Hz\ldots).
@@ -773,12 +837,22 @@ calcul et rend à l'hôte son propre état en sortie.
 \item[Mono.] Le pad est très large ; vérifier en mono et réduire Width si le mixage se creuse.
 \item[Comparer deux réglages.] Régler A, copier vers B (\ctl{A>B}), modifier B, puis basculer A
   | B.
+\item[Image dans un spectrogramme.] Colour, Swell et Decay à 0, Mix 100\,\%, une image en LOG
+  avec Low vers 100\,Hz, puis un clic bref en entrée : l'image apparaît dans l'analyseur (même
+  échelle de fréquence, Length = durée affichée). Un logo sur fond transparent ou noir s'y prête
+  le mieux ; une photo à fond clair demande INVERT.
+\item[Montée sans fin.] Tuned drone ou Chord pad, SHEPARD 60 à 100\,\%, SH. RATE $\pm$0,1 à
+  0,3 octave par seconde, Length long : chaque note semble monter (ou descendre) sans jamais
+  arriver.
+\item[Réverbération inversée.] REVERSE avec Swell bas et Decay élevé : chaque son est précédé d'une
+  montée qui s'arrête sur lui (à placer en avance de Length).
 \end{description}
 
 \section{Fichiers, projets et compatibilité}\label{sec:fichiers}
 
 \begin{description}
-\item[Avec le projet.] Tous les réglages et le jeu A/B inactif (état \texttt{ab}). Les réglages
+\item[Avec le projet.] Tous les réglages, le jeu A/B inactif (état \texttt{ab}) et l'image
+  réduite (état \texttt{image}, 44\,ko environ). Les réglages
   sont relus par leur nom : ajouter un réglage dans une version future ne casse pas un projet. La
   réponse n'est pas enregistrée : elle est refaite à l'identique à partir des réglages.
 \item[Sur l'ordinateur.] Le thème dans \texttt{padifier.conf} (\texttt{theme=dusk} ou
@@ -797,9 +871,12 @@ calcul et rend à l'hôte son propre état en sortie.
   \texttt{phasedensity}, \texttt{phaselowcut}, \texttt{phasehighcut} (0 à 3 : 0 à 270°),
   \texttt{panrate}, \texttt{pandepth},
   \texttt{cross}, \texttt{predelay}, \texttt{lowcut}, \texttt{highcut}, \texttt{width},
-  \texttt{mix}, \texttt{output}), nombres avec un point décimal quelle que soit la langue du
+  \texttt{mix}, \texttt{output}, \texttt{imagescale}, \texttt{imagelow}, \texttt{imageinvert},
+  \texttt{reverse}, \texttt{shepard}, \texttt{shepardrate}), nombres avec un point décimal quelle que soit la langue du
   système. Une clé absente prend sa valeur par défaut, une valeur hors bornes est ramenée dans les
   bornes, une ligne inconnue est ignorée. Copier le fichier suffit à partager un préréglage.
+\item[Depuis la 1.4.] Image, Reverse et Shepard sont nouveaux, coupés par défaut : un projet ou
+  un préréglage de la 1.4 sonne de même (jeux A/B compris).
 \item[Depuis la 1.2.] La porte rythmique (Rhythm, Attack, Duty, Release) a été retirée : un
   projet ou un préréglage qui l'employait garde ses autres réglages, sans la porte. Le LFO a de
   nouvelles cibles et une phase par cible, à zéro par défaut : le son d'un réglage de la 1.2 ne
@@ -818,7 +895,7 @@ calcul et rend à l'hôte son propre état en sortie.
 \item Latence de 256 échantillons : compensée par l'hôte, mais audible si l'on joue en direct à
   travers le greffon avec un très petit tampon.
 \item Un changement des réglages de la réponse arrive avec un léger retard (le temps de la refaire,
-  jusqu'à 2,7\,s dans le pire cas à 192\,kHz, puis au plus 0,7\,s jusqu'au fondu) ; en rendu hors ligne plus rapide que le temps réel,
+  jusqu'à 3,0\,s dans le pire cas à 192\,kHz, puis au plus 0,7\,s jusqu'au fondu) ; en rendu hors ligne plus rapide que le temps réel,
   une automatisation de ces réglages peut donc tomber un peu plus tard qu'à la lecture.
 \item Les mouvements (LFO, stéréo) partent de l'attaque de chaque son, pas du temps du
   morceau.
@@ -828,6 +905,9 @@ calcul et rend à l'hôte son propre état en sortie.
 \item La saisie au clavier (valeurs, noms de préréglages) dépend de l'hôte : certains gardent le
   clavier pour eux.
 \item L'hôte ne voit que les préréglages d'usine.
+\item L'image est réduite à 256 × 128 et étirée sur la réponse ; elle n'est ni dans les
+  préréglages ni dans les jeux A/B. Sous 200\,Hz, les bandes du glissando de Shepard se confondent
+  (résolution de la transformée à court terme).
 \end{itemize}
 
 % ==============================================================================================
@@ -835,7 +915,7 @@ calcul et rend à l'hôte son propre état en sortie.
 FFT : pffft, Julien Pommier, d'après FFTPACK (Paul Swarztrauber, NCAR). Générateur
 pseudo-aléatoire : SplitMix64 (Steele, Lea et Flood, 2014). Filtres : formules de Robert
 Bristow-Johnson (\emph{Audio EQ Cookbook}). Cadre de greffon et interface : DPF (DISTRHO Plugin
-Framework, ISC), avec NanoVG (zlib), pugl (ISC), les en-têtes CLAP (MIT) et la police DejaVu Sans.
+Framework, ISC), avec NanoVG (zlib), stb\_image (domaine public, lecture des images), pugl (ISC), les en-têtes CLAP (MIT) et la police DejaVu Sans.
 Les notices de licence de ces composants sont dans \texttt{THIRD\_PARTY\_LICENSES.txt}, installé
 avec le greffon et joint à chaque archive.
 

@@ -228,6 +228,10 @@ réécrits en NumPy ; convolutions par FFT NumPy ; cartes temps-fréquence des t
   394 pour la case de phase de VIBRATO, plus aligné sur celui d'ENVELOPE (370) ; phases en crans
   de 90° seulement (bouton continu écarté par l'utilisateur) ; le panoramique garde sa propre
   vitesse (choix : un LFO de timbre, un mouvement stéréo à part).
+- Captures depuis la 1.5.0 : Dusk = `-DPADIFIER_UI_DEMO=-1 -DPADIFIER_UI_DEMO_THEME=0
+  -DPADIFIER_UI_DEMO_PRESET=8 -DPADIFIER_UI_DEMO_SHEPARD=60
+  -DPADIFIER_UI_DEMO_IMAGE=\"Z:<racine>/doc/captures/demo_image.png\"` (image d'exemple suivie) ;
+  Pearl inchangé (304, thème 1, préréglage 11) ; versions autonomes `build-demo-d15`, `build-demo-p15`.
 - **Après la 1.4.0, non publié** (session 79, 2026-11-30) : image dans la réponse
   (`AMELIORATIONS.md`, « Après la 1.4.0 ») ; prochaine release = **1.5.0** (numéro, manuels FR/EN
   avec le bloc IMAGE, README, captures). Navigateur de fichiers non essayé au clic (vrai hôte).
