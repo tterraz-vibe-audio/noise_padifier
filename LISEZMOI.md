@@ -232,6 +232,14 @@ réécrits en NumPy ; convolutions par FFT NumPy ; cartes temps-fréquence des t
   -DPADIFIER_UI_DEMO_PRESET=8 -DPADIFIER_UI_DEMO_SHEPARD=60
   -DPADIFIER_UI_DEMO_IMAGE=\"Z:<racine>/doc/captures/demo_image.png\"` (image d'exemple suivie) ;
   Pearl inchangé (304, thème 1, préréglage 11) ; versions autonomes `build-demo-d15`, `build-demo-p15`.
-- **Après la 1.4.0, non publié** (session 79, 2026-11-30) : image dans la réponse
-  (`AMELIORATIONS.md`, « Après la 1.4.0 ») ; prochaine release = **1.5.0** (numéro, manuels FR/EN
-  avec le bloc IMAGE, README, captures). Navigateur de fichiers non essayé au clic (vrai hôte).
+- **Release `v1.5.0`** (session 79, 2026-11-30, commits `598f52e`, `6d1d5bb`, `222a605`, `4763391`) :
+  image dans la réponse (IMAGE : LOAD, CLEAR, LOG | LIN, INVERT, LOW), REVERSE, glissando de
+  Shepard (SHEPARD, SH. RATE ; peignes et accords compris), disposition (SOURCE en colonne,
+  Shepard dans TUNE, boutons de même taille par section) ; détail `AMELIORATIONS.md` § « 1.5.0 ».
+  Manuels FR 20 pages, EN 19, sans avertissement ; captures refaites. Même procédure ; fichiers
+  dans `build/release/1.5.0/`, notes `build/release/notes-1.5.0.md` ; `./build.sh` sans
+  avertissement, tests passés ; validateur 47/47 Linux et Windows ; installateur sous Wine
+  (préfixe neuf `build/wine_inst150` : VST3, CLAP et manuels identiques, `DisplayVersion` 1.5.0,
+  raccourcis, tout retiré). Release `v1.4.0` supprimée, étiquette gardée. Restent : navigateur de
+  fichiers de LOAD au clic dans un vrai hôte, écoute (Shepard sur accords, image). Tout changement
+  livré ensuite demande un nouveau numéro.

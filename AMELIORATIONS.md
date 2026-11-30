@@ -99,7 +99,7 @@ fixe sur le bruit équivaut exactement au même filtre sur la sortie.
 - Vérifié : tests des réponses et du DSP (deux compilations), `./build.sh` complet sans
   avertissement, validateur 47/47 Linux et Windows, manuels FR/EN de 18 pages sans avertissement.
 
-## Après la 1.4.0 (session 79, 2026-11-30 ; non publié, prochaine release = 1.5.0)
+## 1.5.0 (session 79, 2026-11-30 ; publiée, release `v1.5.0`)
 - **Image dans la réponse** (demande de l'utilisateur : qu'une image apparaisse dans un analyseur
   de spectre quand on envoie une impulsion brève ; prototype Python d'abord, puis choix de
   l'utilisateur : **bouton LOG | LIN**, **bouton de la fréquence basse** de l'image, image
