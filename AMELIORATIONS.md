@@ -151,6 +151,46 @@ fixe sur le bruit équivaut exactement au même filtre sur la sortie.
   au bit sans Reverse ; `test_ir` (les quatre réponses renversées au bit près, avec Cross, mouvement,
   Damping, accord) ; `test_dsp` (sortie = convolution avec la réponse renversée) ; tous les tests ;
   validateur 47/47 Linux et Windows ; capture sous Wine.
+- **SHEPARD** (même session, demande de l'utilisateur : « un effet Shepard dans la réponse ») :
+  glissando de Shepard-Risset sur le bruit, un facteur de plus dans le gain de la TFCT :
+  1 - d + d E(f) B(f, t), bandes à une octave d'écart B = (1/2 + 1/2 cos(2 pi (log2(f / 20 Hz) -
+  rate t)))^2 glissant à rate octaves/s sous la cloche fixe de Risset E = 1/2 - 1/2 cos(2 pi
+  log2(f / 20 Hz) / log2(1000)) (nulle à 20 Hz et 20 kHz, maximum à 632 Hz). Paramètres
+  `kParamShepard` (profondeur 0-100 %, 0 = coupé) et `kParamShepardRate` (-2..+2 octaves/s,
+  +0,25 par défaut ; sans effet à profondeur nulle) ; boutons SHEPARD et SH. RATE sur la 2e rangée
+  d'ENVELOPE (DAMPING, BLOOM, SHEPARD, SH. RATE, rayon 22 au lieu de 24) ; carte : bandes en pente.
+  Tirés par RANDOM ; clés `shepard`, `shepardrate`. Réglage de capture
+  `-DPADIFIER_UI_DEMO_SHEPARD=<profondeur>` (avec `PADIFIER_UI_DEMO_PRESET`). Choix faits sans
+  question (cloche fixe, deux boutons, place) : à revoir à l'écoute. Limite : sous 200 Hz les bandes
+  se confondent (cases de 23 Hz de la TFCT).
+  Vérifié : préréglages identiques au bit sans Shepard ; `test_ir` § 9 (glissement des bandes en
+  0,8 s à 0,01 octave de la loi, montée et descente ; contraste 65 dB ; coupé : réglages inchangés) ;
+  tous les tests ; validateur 47/47 Linux et Windows ; capture sous Wine ; coût d'une reconstruction
+  avec Shepard en plus de tous les traitements et d'une image (192 kHz, 30 s) : 2,0 → 2,2 s (une
+  mesure de chaque, non simultanées).
+- **Peignes et accords dans le glissement** (même session, demande de l'utilisateur) : avec
+  Shepard > 0 et COMB ou CHORD, chaque note glisse aussi : deux peignes à une octave d'écart,
+  peigne j à f 2^th_j, th_j = wrap(rate t + j) dans [-1, 1), poids sin(pi/2 (th_j + 1)) (le
+  peigne repart deux octaves plus loin à poids nul, ligne à retard vidée) ; résonances ramenées à
+  la puissance du peigne fixe (g^2 / (1 - g^2) pour une entrée blanche : un peigne plus aigu sonne
+  plus fort, +3 dB par octave sinon), paire divisée par sqrt(1 + 2 rho w_0 w_1) (même entrée, une
+  octave d'écart : corrélation rho = g / sqrt(1 + g^2) du plus aigu, sans quoi bosse de 2 à 3 dB au
+  milieu du fondu), mélange sqrt(d) avec le peigne fixe sqrt(1 - d). Bandes calées sur les octaves
+  de chaque note (la plus forte des bandes des notes) au lieu de 20 Hz. Carte : peignes glissants
+  dessinés avec leur poids ; lecture de TUNE « gliding +x oct/s ».
+  Vérifié : préréglages identiques au bit sans Shepard ; `test_ir` § 9 (peigne sur A3 à
+  +0,25 octave/s : 221,0 Hz à 4 s pour 220, 262,8 Hz à 5 s pour 261,6 ; niveau de 1 à 5 s à 1,3 dB
+  près à travers deux sauts) ; tous les tests ; validateur 47/47 Linux et Windows ; capture (Tuned
+  drone, Shepard 80 %). Coût (192 kHz, 30 s, accord de 4 notes, tout activé) : 2,2 → 3,0 s (trois
+  peignes par note ; une mesure).
+- **Disposition** (même session, demande de l'utilisateur) : SHEPARD et SH. RATE déplacés dans
+  TUNE (3e rangée, petits boutons ; sous-titre « combs, glissando »), lecture des notes et du
+  temps de résonance sur une ligne sous OFF | COMB | CHORD (`kTuneInfo`), rangées de TUNE remontées ;
+  DAMPING et BLOOM revenus à leur place dans ENVELOPE ; SOURCE : COLOUR, DENSITY, SEED les uns
+  au-dessus des autres, de même taille (rayon 28), sans séparateur ; boutons de même taille dans chaque cadre (TUNE
+  rayon 20, ENVELOPE 28 ; MOTION 20 et OUTPUT 22 l'étaient déjà). Capture Dusk (Chord pad, Shepard 80 %). Constat : avec un accord, les bandes
+  calées sur chaque note se recouvrent presque (la plus forte de quatre) : le glissement s'entend
+  surtout par les peignes.
 - Reste : navigateur de fichiers essayé dans un vrai hôte (Windows et Linux, non essayé : pas de
   clic ici) ; écoute ; manuels FR/EN, README, captures à la release.
 

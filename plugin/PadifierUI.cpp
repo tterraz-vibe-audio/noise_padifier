@@ -6,8 +6,9 @@
  *
  * Everything is drawn in a logical 1200 x 760 space, scaled to the window size (resizable,
  * aspect ratio kept).  Five sections, left to right in the order of the signal:
- *   1 SOURCE (colour, density, seed) -> 2 TUNE (off / comb / chord, note, chord, resonance,
- *   vibrato) -> 3 ENVELOPE (length, swell, decay, damping, bloom) -> 4 MOTION (LFO: rate, then
+ *   1 SOURCE (colour, density, seed, one above the other) -> 2 TUNE (off / comb / chord, notes and
+ *   ring, note, chord, resonance, vibrato, Shepard depth and rate) -> 3 ENVELOPE (length, swell,
+ *   decay, damping, bloom) -> 4 MOTION (LFO: rate, then
  *   depth and phase on tone, resonance, density, low cut, high cut; stereo motion, cross) -> 5 OUTPUT (mix, output, filters, pre-delay, width,
  *   REVERSE: the response reversed in time),
  * and below, a time-frequency map of the response (an image, made again only when the
@@ -195,7 +196,7 @@ static const Rect kImageInvert = { 1008, 714, 48, 22 };
 static const Rect kReverse = { 1003, 446, 164, 18 };   // OUTPUT, under pre-delay and width
 
 enum { kKnobColour = 0, kKnobDensity, kKnobSeed, kKnobNote, kKnobResonance, kKnobLfoPitch, kKnobLength,
-       kKnobSwell, kKnobDecay, kKnobDamping, kKnobBloom, kKnobLfoRate, kKnobLfoTone, kKnobLfoResonance,
+       kKnobSwell, kKnobDecay, kKnobDamping, kKnobBloom, kKnobShepard, kKnobShepardRate, kKnobLfoRate, kKnobLfoTone, kKnobLfoResonance,
        kKnobLfoDensity, kKnobLfoLowCut, kKnobLfoHighCut, kKnobPanRate, kKnobPanDepth, kKnobCross, kKnobMix, kKnobOutput, kKnobLowCut, kKnobHighCut, kKnobPredelay,
        kKnobWidth, kKnobImageLow, kNumKnobs };
 
@@ -208,36 +209,44 @@ struct KnobDef {
 };
 
 static const KnobDef kKnobs[kNumKnobs] = {
-    { kParamColour,    110.0f, 165.0f, 33.0f, "COLOUR",
+    { kParamColour,    110.0f, 160.0f, 28.0f, "COLOUR",
       "Spectral slope of the noise, dB per octave: -6 brown (dark), -3 pink (warm, the usual choice "
       "for pads), 0 white (bright, airy), +3 blue, +6 violet." },
-    { kParamDensity,    65.0f, 305.0f, 24.0f, "DENSITY",
+    { kParamDensity,   110.0f, 280.0f, 28.0f, "DENSITY",
       "Impulses per second of sparse (velvet) noise: low values give a cloud of distinct grains or "
       "echoes, high values a smooth noise. At the maximum: smooth Gaussian noise." },
-    { kParamSeed,      155.0f, 305.0f, 24.0f, "SEED",
+    { kParamSeed,      110.0f, 400.0f, 28.0f, "SEED",
       "Draw of the noise: each value gives another noise of the same kind, another grain of the "
       "pad. The same seed always gives the same response." },
-    { kParamNote,      265.0f, 190.0f, 24.0f, "NOTE",
+    { kParamNote,      265.0f, 190.0f, 20.0f, "NOTE",
       "Note of the comb (COMB) or root of the chord (CHORD): the pad is tuned to it." },
-    { kParamResonance, 265.0f, 305.0f, 24.0f, "RESONANCE",
+    { kParamResonance, 265.0f, 290.0f, 20.0f, "RESONANCE",
       "Ring time of the combs, 20 ms to 5 s: low, a light tint; high, a clearly pitched pad." },
-    { kParamLfoPitch,  355.0f, 305.0f, 24.0f, "VIBRATO",
+    { kParamLfoPitch,  355.0f, 290.0f, 20.0f, "VIBRATO",
       "Depth of the LFO on the note of the combs, in semitones (rate: LFO RATE). It runs along the "
       "response, from the attack of each sound." },
-    { kParamLength,    480.0f, 165.0f, 33.0f, "LENGTH",
+    { kParamLength,    480.0f, 160.0f, 28.0f, "LENGTH",
       "Length of the impulse response: how long every sound is smeared. Long: a slow pad; short: "
       "a smear that thickens the sound. A change rebuilds the response, crossfaded in." },
-    { kParamSwell,     580.0f, 165.0f, 33.0f, "SWELL",
+    { kParamSwell,     580.0f, 160.0f, 28.0f, "SWELL",
       "Rise of the envelope, in % of the length: the pad fades in and peaks at that time. 0: at "
       "once; 100 %: rises over the whole length (reverse swell)." },
-    { kParamDecay,     680.0f, 165.0f, 33.0f, "DECAY",
+    { kParamDecay,     680.0f, 160.0f, 28.0f, "DECAY",
       "Part of the length taken by the fall to the minimum (-60 dB, then silence), a straight line in "
       "dB; before it the pad is held at full level. 0 %: held to the end; 100 %: falls from the peak." },
-    { kParamDamping,   530.0f, 305.0f, 24.0f, "DAMPING",
+    { kParamDamping,   530.0f, 290.0f, 28.0f, "DAMPING",
       "The highs die sooner: extra loss at the end, in dB per octave above 250 Hz, as in a reverb." },
-    { kParamBloom,     630.0f, 305.0f, 24.0f, "BLOOM",
+    { kParamBloom,     630.0f, 290.0f, 28.0f, "BLOOM",
       "The peak moves with frequency: positive, the highs peak later (the pad opens up); "
       "negative, the lows peak later (it warms up)." },
+    { kParamShepard,   265.0f, 404.0f, 20.0f, "SHEPARD",
+      "Shepard-Risset glissando: bands of noise an octave apart glide along the response under a "
+      "fixed bell (peak near 630 Hz, fading at 20 Hz and 20 kHz): an endless rise or fall. With COMB "
+      "or CHORD the notes glide too (two combs an octave apart per note, crossfaded) and the bands "
+      "follow their octaves. Depth: 0 off, 100 % only the bands and the gliding combs." },
+    { kParamShepardRate, 355.0f, 404.0f, 20.0f, "SH. RATE",
+      "Speed of the Shepard glissando, octaves per second: positive rises, negative falls, 0 still "
+      "bands. With REVERSE the direction is reversed too." },
     { kParamLfoRate,   793.0f, 142.0f, 20.0f, "LFO RATE",
       "Rate of the LFO along the response, shared by all its targets: VIBRATO and, here, the depths "
       "on the tone, resonance, density, low cut and high cut. It starts again at the attack of each "
@@ -296,7 +305,7 @@ struct ListDef {
 enum { kListChord = 0, kNumLists };
 
 static const ListDef kLists[kNumLists] = {
-    { kParamChord,  { 317, 177, 76, 26 }, "CHORD",
+    { kParamChord,  { 317, 173, 76, 26 }, "CHORD",
       "Kind of chord (CHORD): one comb on each of its notes. Click: the list; wheel: next / previous." },
 };
 
@@ -320,7 +329,7 @@ static Rect phaseRect(const int i)
     const KnobDef& k = kKnobs[kPhases[i].knob];
     return { k.cx - 17.0f, k.cy + k.r + 41.0f, 34.0f, 15.0f };
 }
-static const Rect kTuneInfo = { 222, 396, 176, 70 };   // readout of the tuning
+static const Rect kTuneInfo = { 222, 138, 176, 20 };   // readout of the tuning, under OFF | COMB | CHORD
 static const Rect kEnvInfo  = { 440, 380, 280, 76 };   // readout of the envelope
 static const Rect kPreset  = { 576, 16, 220, 26 };     // drop-down box; the list opens below it
 static const Rect kAB      = { 804, 17, 50, 24 };      // A | B
@@ -369,8 +378,8 @@ static const Zone kZones[kNumZones] = {
       "host." },
     { kMap, "TIME-FREQUENCY MAP",
       "Level of the response against time (left to right, 0 to Length) and frequency (bottom to "
-      "top, 20 Hz to 20 kHz): envelope, swell and decay, damping, bloom, LFO on the tone and on the filters, "
-      "image. Lines: notes of the combs with their vibrato. Colour of the noise: see the spectrum." },
+      "top, 20 Hz to 20 kHz): envelope, swell and decay, damping, bloom, Shepard, LFO on the tone and on the "
+      "filters, image. Lines: notes of the combs with their vibrato. Colour of the noise: see the spectrum." },
     { kTonePlot, "SPECTRUM OF THE PAD",
       "Colour of the noise and the Low cut and High cut filters (dB, highest point at 0 dB; at their "
       "centre when the LFO sweeps them)." },
@@ -509,6 +518,9 @@ protected:
         {
             fDemoPresetDone = true;
             applyPreset(PADIFIER_UI_DEMO_PRESET);
+# ifdef PADIFIER_UI_DEMO_SHEPARD
+            setOnce(kParamShepard, PADIFIER_UI_DEMO_SHEPARD);   // screenshots: Shepard depth, %
+# endif
         }
 #endif
 #ifdef PADIFIER_UI_DEMO_LIST
@@ -1393,7 +1405,7 @@ private:
     {
         const float v = fValues[p];
         const char* fmt = "%.0f";
-        if (p == kParamLength || p == kParamLfoRate || p == kParamPanRate || p == kParamLfoPitch)
+        if (p == kParamLength || p == kParamLfoRate || p == kParamPanRate || p == kParamLfoPitch || p == kParamShepardRate)
             fmt = "%.2f";
         else if (p == kParamOutput || p == kParamColour || p == kParamDamping || p == kParamLfoTone)
             fmt = "%.1f";
@@ -1569,6 +1581,21 @@ private:
             break;
         case kParamWidth:  std::snprintf(buf, size, "%.0f %%", v); break;
         case kParamOutput: std::snprintf(buf, size, "%+.1f dB", v); break;
+        case kParamShepard:
+            if (v <= 0.0f)
+                std::snprintf(buf, size, "off");
+            else
+                std::snprintf(buf, size, "%.0f %%", v);
+            break;
+        case kParamShepardRate:
+            if (!detail)
+                std::snprintf(buf, size, "%+.2f oct/s", v);
+            else if (std::fabs(v) < 0.005f)
+                std::snprintf(buf, size, "still bands");
+            else
+                std::snprintf(buf, size, "%+.2f octave/s (%s, an octave in %.1f s)", v, v > 0.0f ? "rising" : "falling",
+                              1.0 / std::fabs(v));
+            break;
         case kParamImageLow:
             frequencyText(v, buf, size);
             if (detail && !fImage)
@@ -1666,6 +1693,7 @@ private:
                 || (fValues[kParamDensity] < kDensitySmooth && fValues[kParamLfoDensity] > 0.0f);
         case kParamPanRate:  return fValues[kParamPanDepth] > 0.0f;
         case kParamImageLow: return fImage != nullptr;
+        case kParamShepardRate: return fValues[kParamShepard] > 0.0f;
         default:             return true;
         }
     }
@@ -1928,7 +1956,6 @@ private:
         const Rect& r = kSecSource;
         sectionTitle(r, "1", "SOURCE", "noise");
         drawKnob(kKnobColour);
-        divider(r.x + 12, r.x + r.w - 12, 258);
         drawKnob(kKnobDensity);
         drawKnob(kKnobSeed);
     }
@@ -1936,7 +1963,7 @@ private:
     void drawTuneSection()
     {
         const Rect& r = kSecTune;
-        sectionTitle(r, "2", "TUNE", "combs on the noise");
+        sectionTitle(r, "2", "TUNE", "combs, glissando");
         const char* const names[3] = { "OFF", "COMB", "CHORD" };
         const int tune = PadifierLaw::choice(fValues[kParamTune], 3);
         segmented(kTune, names, 3, tune, 10);
@@ -1944,18 +1971,22 @@ private:
             drawKnob(k);
         drawListBox(kListChord);
         drawPhaseBox(0);
-        divider(r.x + 12, r.x + r.w - 12, 394);
-        const float cx = r.x + r.w * 0.5f;
+        divider(r.x + 12, r.x + r.w - 12, 374);
+        drawKnob(kKnobShepard);
+        drawKnob(kKnobShepardRate);
+
+        // one line under OFF | COMB | CHORD: the notes (gold), then the ring time
+        const float cx = r.x + r.w * 0.5f, ly = kTuneInfo.y + kTuneInfo.h * 0.5f;
         char a[64], b[96];
         if (tune == 0)
         {
-            label(cx, 422, 10, fT->faint, ALIGN_CENTER | ALIGN_MIDDLE, "noise only", 0.5f);
+            label(cx, ly, 10, fT->faint, ALIGN_CENTER | ALIGN_MIDDLE, "noise only", 0.5f);
             return;
         }
         const int note = static_cast<int>(std::lround(fValues[kParamNote]));
         PadifierLaw::noteName(note, a, sizeof(a));
         if (tune == 1)
-            std::snprintf(b, sizeof(b), "%s  %.1f Hz", a, PadifierLaw::noteHz(note));
+            std::snprintf(b, sizeof(b), "%s %.1f Hz", a, PadifierLaw::noteHz(note));
         else
         {
             const PadifierChord& c = kChords[PadifierLaw::choice(fValues[kParamChord], kChordCount)];
@@ -1967,10 +1998,20 @@ private:
             }
             std::snprintf(b, sizeof(b), "%s", list.c_str());
         }
-        label(cx, 416, 13, fT->gold, ALIGN_CENTER | ALIGN_MIDDLE, b, 0.8f);
-        secondsText(PadifierLaw::ringSeconds(fValues[kParamResonance]), a, sizeof(a));
-        std::snprintf(b, sizeof(b), "ring %s", a);
-        label(cx, 440, 9.5f, fT->dim, ALIGN_CENTER | ALIGN_MIDDLE, b, 0.3f);
+        char ring[48], t[32];
+        secondsText(PadifierLaw::ringSeconds(fValues[kParamResonance]), t, sizeof(t));
+        std::snprintf(ring, sizeof(ring), "   ring %s", t);
+        fontFaceId(fFont);
+        Rectangle<float> bounds;
+        fontSize(11.5f);
+        textLetterSpacing(0.5f);
+        const float wn = textBounds(0, 0, b, nullptr, bounds);
+        fontSize(9.5f);
+        textLetterSpacing(0.3f);
+        const float wr = textBounds(0, 0, ring, nullptr, bounds);
+        const float x0 = cx - 0.5f * (wn + wr);
+        label(x0, ly, 11.5f, fT->gold, ALIGN_LEFT | ALIGN_MIDDLE, b, 0.5f);
+        label(x0 + wn, ly, 9.5f, fT->dim, ALIGN_LEFT | ALIGN_MIDDLE, ring, 0.3f);
     }
 
     void drawEnvelopeSection()
@@ -2557,7 +2598,36 @@ private:
 
         // notes of the combs (comb: harmonics; chord: the notes and two harmonics)
         const std::vector<double> f0 = PadifierIR::notes(st);
-        if (!f0.empty())
+        if (!f0.empty() && st.shepard != 0.0)
+        {
+            // gliding combs (Shepard): two per note an octave apart, drawn with their weight
+            save();
+            scissor(r.x, r.y, r.w, r.h);
+            const int harmonics = st.tune == 1 ? 8 : 2;
+            const int segments = 60;
+            strokeWidth(1.2f);
+            for (const double f : f0)
+                for (int j = 0; j < 2; ++j)
+                    for (int k = 1; k <= harmonics; ++k)
+                        for (int m = 0; m < segments; ++m)
+                        {
+                            const double ta = L * m / segments, tb = L * (m + 1) / segments;
+                            const double ra = st.reverse ? L - ta : ta, rb = st.reverse ? L - tb : tb;
+                            const double oa = PadifierIR::shepardCombOctave(st, j, ra), ob = PadifierIR::shepardCombOctave(st, j, rb);
+                            if (std::fabs(oa - ob) > 1.0)
+                                continue;   // the jump back
+                            const double w = PadifierIR::shepardCombWeight(0.5 * (oa + ob));
+                            const double va = std::exp2(st.lfoPitch * PadifierIR::lfo(st, ra, PadifierIR::kLfoPitch) / 12.0);
+                            const double vb = std::exp2(st.lfoPitch * PadifierIR::lfo(st, rb, PadifierIR::kLfoPitch) / 12.0);
+                            beginPath();
+                            moveTo(r.x + r.w * static_cast<float>(ta / L), fy(k * f * va * std::exp2(oa)));
+                            lineTo(r.x + r.w * static_cast<float>(tb / L), fy(k * f * vb * std::exp2(ob)));
+                            strokeColor(Color(transparent(fT->text), fT->text, static_cast<float>(w * (k == 1 ? 0.75 : 0.35))));
+                            stroke();
+                        }
+            restore();
+        }
+        else if (!f0.empty())
         {
             save();
             scissor(r.x, r.y, r.w, r.h);

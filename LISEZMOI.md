@@ -70,7 +70,7 @@ Rhythm, Duty, Attack, Release et la sortie Tempo retirés après la 1.2.0 (numé
 compatibilité : aucun projet n'emploie les releases, décision de l'utilisateur) ; cibles du LFO et
 phases ajoutées ensuite (après Pre-delay) ; après la 1.4.0, Image scale (log, linear), Image low
 (20-5 000 Hz) et Image invert, sans effet sans image, puis Reverse (réponse renversée dans le
-temps une fois faite) (`AMELIORATIONS.md`, « Après la 1.4.0 »). IMAGE : une image
+temps une fois faite), Shepard et Shepard rate (glissando de Shepard-Risset sur le bruit) (`AMELIORATIONS.md`, « Après la 1.4.0 »). IMAGE : une image
 (état DPF `image`, sauvé avec le projet) multiplie la réponse dans le plan temps-fréquence
 (`PadifierImage.hpp`).
 
@@ -79,9 +79,11 @@ Reverse swell, Tuned drone, Chord pad, Grain cloud, Blooming, Filter sweep, Send
 réglés à la lecture des lois, **pas à l'oreille** (`makePreset` : défauts + réglages donnés).
 
 ## Interface
-1200 × 760, redimensionnable, HiDPI. Cinq sections dans l'ordre du signal : **1 SOURCE**, **2 TUNE**
-(sélecteur OFF | COMB | CHORD ; notes et temps de résonance), **3 ENVELOPE** (pic par fréquence,
-fin, échantillons, latence), **4 MOTION** (LFO rate et profondeurs du LFO, chacune avec sa case de phase ; Pan rate, Pan
+1200 × 760, redimensionnable, HiDPI. Cinq sections dans l'ordre du signal : **1 SOURCE** (COLOUR,
+DENSITY, SEED les uns au-dessus des autres), **2 TUNE** (sélecteur OFF | COMB | CHORD ; notes et
+temps de résonance sur une ligne ; NOTE, CHORD, RESONANCE, VIBRATO, puis SHEPARD et SH. RATE),
+**3 ENVELOPE** (LENGTH, SWELL, DECAY, DAMPING, BLOOM ; pic par fréquence, fin, échantillons,
+latence) ; boutons de même taille dans chaque section (après la 1.4.0), **4 MOTION** (LFO rate et profondeurs du LFO, chacune avec sa case de phase ; Pan rate, Pan
 depth, Cross ; périodes dans les bulles de LFO RATE et PAN RATE ; case de phase de Vibrato dans
 TUNE), **5 OUTPUT** ;
 boutons sans effet grisés (`knobActive`) ; Chord en liste déroulante (`kLists` : clic,

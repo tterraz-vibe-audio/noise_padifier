@@ -32,6 +32,8 @@ noise can be coloured, tuned, shaped in time and frequency and moved in stereo.
   response (envelope, damping, bloom, notes of the combs with their vibrato), the spectrum of
   the pad and meters; knobs without effect are drawn faint.
 - **Presets**: 13 factory presets and your own (save, replace, delete), shared by all projects.
+- **SHEPARD**: a Shepard-Risset glissando in the response: bands of noise an octave apart glide
+  endlessly up or down (depth and rate, in octaves per second).
 - **REVERSE**: the response played backwards once built (reverse reverb; an image is mirrored).
 - **RANDOM** button: draws every setting at random (Bypass and the image kept).
 - **IMAGE**: load a picture and it is drawn into the response: send a short click into the pad

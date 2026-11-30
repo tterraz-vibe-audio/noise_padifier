@@ -18,7 +18,11 @@
  * 8. Image (PadifierImage.hpp): reduction of a picture, state text read back; levels of the
  *    response against the law on the log and linear scales, inverted, along the time; scale, Low
  *    and Invert without image ignored.
- * 9. Cost (printed).
+ * 9. Shepard-Risset glissando: the bands move by rate x time (circular mean of their position
+ *    within the octave), contrast between bands, falling with a negative rate; with a comb, its
+ *    pitch glides at the rate and the level stays steady across the jumps of the combs; off: the
+ *    same settings.
+ * 10. Cost (printed).
  */
 #include "NoiseIR.hpp"
 
@@ -647,9 +651,90 @@ static void testImage()
           "same settings");
 }
 
+// position of the bands within the octave at t, 0 .. 1 (circular mean of log2(f / 20 Hz) weighted by
+// the power, 1/48-octave bands from 160 Hz to 2.56 kHz), and the contrast of the bands, dB
+static double bandPhase(const std::vector<Response>& r, const double fs, const double t, double& contrast)
+{
+    double re = 0.0, im = 0.0, top = -1e9, bottom = 1e9;
+    for (int j = 0; j < 4 * 48; ++j)
+    {
+        const double u0 = 3.0 + j / 48.0, f0 = 20.0 * std::exp2(u0), f1 = 20.0 * std::exp2(u0 + 1.0 / 48.0);
+        const double l = windowBand(r, fs, t, f0, f1) - db(f1 - f0);
+        const double p = std::pow(10.0, l / 10.0), u = u0 + 0.5 / 48.0;
+        re += p * std::cos(2.0 * M_PI * u);
+        im += p * std::sin(2.0 * M_PI * u);
+        if (u0 >= 4.5 && u0 < 5.5)   // an octave around 630 Hz
+        {
+            top = std::fmax(top, l);
+            bottom = std::fmin(bottom, l);
+        }
+    }
+    contrast = top - bottom;
+    const double a = std::atan2(im, re) / (2.0 * M_PI);
+    return a < 0.0 ? a + 1.0 : a;
+}
+
+static void testShepard()
+{
+    std::printf("9. Shepard-Risset glissando\n");
+    Settings s = base();
+    s.colour = 0.0;
+    s.length = 3.0;
+    s.swell = 0.0;
+    s.decay = 0.0;
+    s.shepard = 1.0;
+    char what[200];
+    for (const double rate : { 0.5, -0.3 })
+    {
+        s.shepardRate = rate;
+        const std::vector<Response> r = draws(s);
+        double c1, c2;
+        const double p1 = bandPhase(r, s.fs, 1.0, c1), p2 = bandPhase(r, s.fs, 1.8, c2);
+        double moved = p2 - p1;
+        moved -= std::round(moved);
+        const double law = rate * 0.8 - std::round(rate * 0.8);
+        std::snprintf(what, sizeof(what), "rate %+.1f octave/s: bands moved %+.3f octave in 0.8 s, law %+.3f (within 0.03); "
+                      "contrast %.0f dB (> 20)", rate, moved, law, std::fmin(c1, c2));
+        check(std::fabs(moved - law) < 0.03 && std::fmin(c1, c2) > 20.0, what);
+    }
+    // comb on A3 gliding at 0.25 octave/s: at rate t = 1 the comb at 2^0 is alone (220 Hz); at
+    // rate t = 1.25 the one at 2^0.25 dominates (261.6 Hz)
+    s.tune = 1;
+    s.note = 57.0;
+    s.resonance = 60.0;
+    s.length = 6.0;
+    s.shepardRate = 0.25;
+    {
+        const std::vector<Response> r = draws(s);
+        const int n = static_cast<int>(0.2 * s.fs);
+        const double fa = peakFrequency(r, static_cast<size_t>(3.9 * s.fs), n, s.fs, 180.0, 300.0);
+        const double fb = peakFrequency(r, static_cast<size_t>(4.9 * s.fs), n, s.fs, 180.0, 300.0);
+        std::snprintf(what, sizeof(what), "comb on A3 gliding +0.25 octave/s: %.1f Hz at 4 s (law 220.0), %.1f Hz at 5 s "
+                      "(law 261.6), within 1.5 %%", fa, fb);
+        check(std::fabs(fa / 220.0 - 1.0) < 0.015 && std::fabs(fb / 261.63 - 1.0) < 0.015, what);
+        // level of the response every 0.25 s across two jumps of the combs (at rate t = 1 and 2)
+        double lo = 1e9, hi = -1e9;
+        for (double tt = 1.0; tt <= 5.0 + 1e-9; tt += 0.25)
+        {
+            const double l = windowBand(r, s.fs, tt, 100.0, 4000.0);
+            lo = std::fmin(lo, l);
+            hi = std::fmax(hi, l);
+        }
+        std::snprintf(what, sizeof(what), "gliding comb: level from 1 to 5 s within %.1f dB (< 2.5, no step at the jumps)", hi - lo);
+        check(hi - lo < 2.5, what);
+    }
+
+    float p[kParamFirstOutput];
+    for (int i = 0; i < kParamFirstOutput; ++i)
+        p[i] = kPadifierRanges[i].def;
+    const Settings d = fromParams(p, 48000.0);
+    p[kParamShepardRate] = -1.0f;
+    check(fromParams(p, 48000.0) == d && !spectralEnvelope(d), "Shepard off: its rate does not change the settings");
+}
+
 static void cost()
 {
-    std::printf("9. Cost of a rebuild (all treatments and an image, 30 s, chord of 4 notes, cross)\n");
+    std::printf("10. Cost of a rebuild (all treatments, an image and Shepard, 30 s, chord of 4 notes, cross)\n");
     for (const double fs : { 48000.0, 96000.0, 192000.0 })
     {
         Settings s = base(fs);
@@ -670,6 +755,7 @@ static void cost()
         s.cross = 1.0;
         s.panDepth = 1.0;
         s.density = 100.0;
+        s.shepard = 0.7;
         std::vector<uint8_t> px(static_cast<size_t>(PadifierImage::kWidth) * PadifierImage::kHeight * 4, 200);
         s.image = std::make_shared<PadifierImage::Image>(PadifierImage::fromRGBA(px.data(), PadifierImage::kWidth,
                                                                                  PadifierImage::kHeight, ""));
@@ -695,6 +781,7 @@ int main(int argc, char** argv)
     testLfoTargets();
     testStereo();
     testImage();
+    testShepard();
     if (argc > 1 && std::strcmp(argv[1], "--bench") == 0)
         cost();
     std::printf("%s (%d failure%s)\n", gFailures == 0 ? "all impulse response tests passed" : "IMPULSE RESPONSE TESTS FAILED",

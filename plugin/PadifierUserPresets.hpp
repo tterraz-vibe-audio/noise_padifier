@@ -49,7 +49,7 @@ static const char* const kUserPresetKeys[kPresetParamCount] = {
     "density", "tune", "note", "chord", "resonance", "damping", "bloom", "lforate", "lfopitch", "lfotone",
     "panrate", "pandepth", "cross", "predelay", "lforesonance", "lfodensity", "lfolowcut", "lfohighcut",
     "phasepitch", "phasetone", "phaseresonance", "phasedensity", "phaselowcut", "phasehighcut",
-    "imagescale", "imagelow", "imageinvert", "reverse",
+    "imagescale", "imagelow", "imageinvert", "reverse", "shepard", "shepardrate",
 };
 
 static inline bool validName(const std::string& name)

@@ -20,6 +20,13 @@
  *    g = 10^(-3 D / (fs T60)), T60 = ring time of Resonance (+ LFO resonance x lfo(t), within
  *    0 .. 100 %; g updated every 16 samples while an LFO moves it); the combs run over a lead-in
  *    of min(largest T60, 5 s) of noise before t = 0, so that they ring steadily from the start;
+ *    with Shepard d > 0, each note also glides endlessly at the Shepard rate: two combs an octave
+ *    apart, comb j at f 2^th_j, th_j = wrap(rate t + j) in [-1, 1), weight sin(pi/2 (th_j + 1))
+ *    (constant power; a comb jumps back two octaves at weight 0, its delay line emptied), their
+ *    resonances (output - input) scaled to the power of the fixed comb's, g^2 / (1 - g^2) for a
+ *    white input (a higher comb rings louder), the pair divided by sqrt(1 + 2 rho w_0 w_1) (an octave
+ *    apart on the same input they are correlated: rho = g / sqrt(1 + g^2), g the feedback of the
+ *    higher one), and mixed sqrt(d) with the fixed comb's sqrt(1 - d);
  * 4. envelope.  Without damping, bloom or LFO on the tone or the filters: e(t) in the time domain,
  *      rise   sin^2(pi/2 t / Ta), Ta = swell x length,
  *      hold   1 from Ta to the start of the fall Tf = max(length (1 - decay), Ta),
@@ -38,6 +45,11 @@
  *      times the image, if any (PadifierImage.hpp): 10^(-60 (1 - l) / 20), l the grey level
  *      (bilinear; 1 - l with Invert) at x = t / length and y = log(f / low) / log(top / low) (log scale) or
  *      (f - low) / (top - low) (linear), top = min(20 kHz, fs / 2); outside 0 .. 1: -60 dB;
+ *      times the Shepard-Risset glissando, if Shepard d > 0: 1 - d + d E(f) B(f, t), bands an
+ *      octave apart B = (1/2 + 1/2 cos(2 pi (log2(f / 20 Hz) - o - rate t)))^2 gliding at rate
+ *      octaves / s (+: up; o = 0, or with Tune log2(note / 20 Hz) for each note of the comb or
+ *      chord, B the largest: the bands follow the octaves of the gliding notes) under the fixed bell E = 1/2 - 1/2 cos(2 pi log2(f / 20 Hz) /
+ *      log2(1000)) (0 at 20 Hz and 20 kHz, peak at 632 Hz): an endless rise or fall;
  *    then, in both cases, the fade cos^2 over the last min(20 ms, length / 10);
  * 5. unit energy (sum of h^2 = 1).
  * Then the output o (0 left, 1 right) is made of the direct stream o x cos(c pi / 4) and the
@@ -97,6 +109,8 @@ struct Settings {
     double imageLow = 100.0; // Hz, bottom of the image
     bool imageInvert = false;  // grey levels inverted
     bool reverse = false;    // the responses reversed in time once built
+    double shepard = 0.0;    // depth of the Shepard-Risset glissando, 0 .. 1
+    double shepardRate = 0.25; // octaves / s
     double fs = 48000.0;
 };
 
@@ -146,6 +160,8 @@ static inline Settings fromParams(const float* const p, const double fs, const P
     s.imageLow = param(p, kParamImageLow);
     s.imageInvert = p[kParamImageInvert] > 0.5f;
     s.reverse = p[kParamReverse] > 0.5f;
+    s.shepard = param(p, kParamShepard) * 0.01;
+    s.shepardRate = param(p, kParamShepardRate);
     s.fs = fs;
     // settings without effect are set to their defaults, so that they do not cause a rebuild
     const Settings d;
@@ -177,6 +193,8 @@ static inline Settings fromParams(const float* const p, const double fs, const P
         s.lfoRate = d.lfoRate;
     if (s.panDepth == 0.0)
         s.panRate = d.panRate;
+    if (s.shepard == 0.0)
+        s.shepardRate = d.shepardRate;
     if (!s.image)
     {
         s.imageScale = d.imageScale;
@@ -197,6 +215,7 @@ static inline bool operator==(const Settings& a, const Settings& b)
         && std::equal(a.phase, a.phase + kLfoTargets, b.phase) && a.panRate == b.panRate && a.panDepth == b.panDepth && a.cross == b.cross
         && a.image == b.image && a.imageScale == b.imageScale && a.imageLow == b.imageLow
         && a.imageInvert == b.imageInvert && a.reverse == b.reverse
+        && a.shepard == b.shepard && a.shepardRate == b.shepardRate
         && a.fs == b.fs;
 }
 
@@ -208,7 +227,7 @@ static inline int lengthSamples(const Settings& s)
 static inline bool spectralEnvelope(const Settings& s)
 {
     return s.damping != 0.0 || s.bloom != 0.0 || s.lfoTone != 0.0 || s.lfoLowCut != 0.0 || s.lfoHighCut != 0.0
-        || s.image != nullptr;
+        || s.image != nullptr || s.shepard != 0.0;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -351,13 +370,64 @@ static inline double imageGainAt(const Settings& s, const double v, const double
     return PadifierImage::gain(s.imageInvert ? 1.0 - l : l);
 }
 
-// gain of frequency f at time t: envelope, damping, bloom, LFO on the tone, swept filters, image (no fade)
+// Shepard-Risset glissando: u = log2(f / 20 Hz); bell of the frequency (fixed) and bands (moving)
+static inline double shepardBell(const double u)
+{
+    const double x = u / 9.965784284662087;   // log2(1000): 20 Hz .. 20 kHz
+    return x <= 0.0 || x >= 1.0 ? 0.0 : 0.5 - 0.5 * std::cos(2.0 * M_PI * x);
+}
+
+// offsets of the bands, octaves: 0 without Tune, else log2(note / 20 Hz) for each note
+struct ShepardBands {
+    int count = 1;
+    double offset[4] = { 0.0, 0.0, 0.0, 0.0 };
+};
+
+static inline std::vector<double> notes(const Settings& s);
+
+static inline ShepardBands shepardBands(const Settings& s)
+{
+    ShepardBands b;
+    const std::vector<double> f = notes(s);
+    if (!f.empty())
+    {
+        b.count = static_cast<int>(std::min<size_t>(f.size(), 4));
+        for (int i = 0; i < b.count; ++i)
+            b.offset[i] = std::log2(f[static_cast<size_t>(i)] / 20.0);
+    }
+    return b;
+}
+
+static inline double shepardGainAt(const Settings& s, const ShepardBands& b, const double u, const double bell, const double t)
+{
+    if (s.shepard == 0.0)
+        return 1.0;
+    double m = 0.0;
+    for (int i = 0; i < b.count; ++i)
+    {
+        const double c = 0.5 + 0.5 * std::cos(2.0 * M_PI * (u - b.offset[i] - s.shepardRate * t));
+        m = std::fmax(m, c * c);
+    }
+    return 1.0 - s.shepard + s.shepard * bell * m;
+}
+
+// position of comb j (0, 1) of a gliding note at time t, octaves in [-1, 1), and its weight
+static inline double shepardWrap(const double x) { return x - 2.0 * std::floor((x + 1.0) * 0.5); }
+static inline double shepardCombOctave(const Settings& s, const int j, const double t) { return shepardWrap(s.shepardRate * t + j); }
+static inline double shepardCombWeight(const double octave) { return std::sin(0.5 * M_PI * (octave + 1.0)); }
+
+static inline double shepardOctaves(const double f) { return f > 0.0 ? std::log2(f / 20.0) : -1.0; }
+
+// gain of frequency f at time t: envelope, damping, bloom, LFO on the tone, swept filters, image,
+// Shepard (no fade)
 static inline double spectralGain(const Settings& s, const double f, const double t)
 {
     double g = envelopeLaw(s, peakTime(s, f), dampingDb(s, f), t);
     if (s.lfoTone != 0.0)
         g *= std::pow(std::fmax(f, 20.0) / 1000.0, s.lfoTone * lfo(s, t, kLfoTone) / kDbPerOctave);
-    return g * sweptFilters(s, f, t) * imageGainAt(s, imageHeight(s, f), t);
+    const double u = shepardOctaves(f);
+    return g * sweptFilters(s, f, t) * imageGainAt(s, imageHeight(s, f), t)
+         * (s.shepard != 0.0 ? shepardGainAt(s, shepardBands(s), u, shepardBell(u), t) : 1.0);
 }
 
 // stereo motion: gain of output o (0 left, 1 right) at time t
@@ -530,7 +600,8 @@ static inline Tables makeTables(const Settings& s)
         // per bin: peak time, start of the fall, slopes (log of the gain per s) of the extra loss and
         // of the fall, log of the frequency for the tone
         std::vector<double> ta(static_cast<size_t>(bins)), tf(static_cast<size_t>(bins)), extra(static_cast<size_t>(bins)),
-            fall(static_cast<size_t>(bins)), lnf(static_cast<size_t>(bins)), height(static_cast<size_t>(bins));
+            fall(static_cast<size_t>(bins)), lnf(static_cast<size_t>(bins)), height(static_cast<size_t>(bins)),
+            octaves(static_cast<size_t>(bins)), bell(static_cast<size_t>(bins));
         const double L = s.length, ln10_20 = std::log(10.0) / 20.0;
         for (int k = 0; k < bins; ++k)
         {
@@ -541,7 +612,10 @@ static inline Tables makeTables(const Settings& s)
             fall[k] = L - tf[k] > 0.0 ? kFloorDb * ln10_20 / (L - tf[k]) : 0.0;
             lnf[k] = std::log(std::fmax(f, 20.0) / 1000.0);
             height[k] = s.image ? imageHeight(s, f) : 0.0;
+            octaves[k] = shepardOctaves(f);
+            bell[k] = shepardBell(octaves[k]);
         }
+        const ShepardBands sb = shepardBands(s);
         t.spectral.resize(static_cast<size_t>(t.frames) * bins);
         for (int j = 0; j < t.frames; ++j)
         {
@@ -570,6 +644,8 @@ static inline Tables makeTables(const Settings& s)
                     v *= butterworthGain(k * s.fs / t.W, fl, fh);
                 if (s.image && v != 0.0)
                     v *= imageGainAt(s, height[k], tc);
+                if (s.shepard != 0.0 && v != 0.0)
+                    v *= shepardGainAt(s, sb, octaves[k], bell[k], tc);
                 g[k] = static_cast<float>(v);
             }
         }
@@ -600,6 +676,76 @@ static inline void colour(const Tables& t, Signal& w)
         w[i] = static_cast<float>(fft.buf[i] * scale);
 }
 
+// a comb: delay line of a power of two, read with linear interpolation
+struct CombLine {
+    std::vector<double> ring;
+    long mask = 0;
+    explicit CombLine(const double dmax)
+    {
+        const int size = nextPowerOf2(static_cast<int>(dmax) + 4);
+        ring.assign(static_cast<size_t>(size), 0.0);
+        mask = size - 1;
+    }
+    // v = in + g x(i - d) stored at i; returns g x(i - d) (the resonance)
+    double step(const long i, const double d, const double g, const double in)
+    {
+        const double pos = i - d;
+        const long p0 = static_cast<long>(std::floor(pos));
+        const double a = pos - p0;
+        const double r = g * ((1.0 - a) * ring[static_cast<size_t>(p0 & mask)] + a * ring[static_cast<size_t>((p0 + 1) & mask)]);
+        ring[static_cast<size_t>(i & mask)] = in + r;
+        return r;
+    }
+};
+
+// 3. comb of note f with Shepard: y += x + sqrt(1 - d) r_fixed + sqrt(d) (w_0 r_0 + w_1 r_1), the
+// two gliding combs an octave apart (r: resonances); feedback and delays updated every 16 samples
+static inline void glidingComb(const Settings& s, const Tables& t, const Signal& x, const double f, Signal& y)
+{
+    const int n = static_cast<int>(x.size());
+    const double c = 6.907755278982137 / (s.fs * PadifierLaw::ringSeconds(static_cast<float>(s.resonance)));   // ln(1000)
+    const bool lfoOn = !t.pitch.empty(), ringOn = !t.ring.empty();
+    const double d0 = s.fs / f, vib = std::exp2(s.lfoPitch / 12.0);
+    const double wFixed = std::sqrt(1.0 - s.shepard), wGlide = std::sqrt(s.shepard);
+    CombLine fixed(wFixed > 0.0 ? d0 * vib + 4.0 : 1.0);
+    CombLine glide[2] = { CombLine(2.0 * d0 * vib + 4.0), CombLine(2.0 * d0 * vib + 4.0) };
+    double oct[2], w[2], dg[2], gg[2], df = d0, gf = 0.0;
+    for (int j = 0; j < 2; ++j)
+        oct[j] = shepardCombOctave(s, j, -t.lead / s.fs);
+    for (int i = 0; i < n; ++i)
+    {
+        if ((i & 15) == 0)
+        {
+            const double tt = (i - t.lead) / s.fs, pitch = lfoOn ? t.pitch[i] : 1.0;
+            const double loss = ringOn ? t.ring[static_cast<size_t>(i >> 4)] : c;
+            df = d0 / pitch;
+            gf = std::exp(-loss * df);
+            const double power = gf * gf / (1.0 - gf * gf);   // of the resonance, white input
+            for (int j = 0; j < 2; ++j)
+            {
+                const double o = shepardCombOctave(s, j, tt);
+                if (std::fabs(o - oct[j]) > 1.0)
+                    std::fill(glide[j].ring.begin(), glide[j].ring.end(), 0.0);   // jumped back, at weight 0
+                oct[j] = o;
+                dg[j] = df * std::exp2(-o);
+                gg[j] = std::exp(-loss * dg[j]);
+                w[j] = shepardCombWeight(o);
+            }
+            const int high = oct[0] > oct[1] ? 0 : 1;
+            const double rho = gg[high] / std::sqrt(1.0 + gg[high] * gg[high]);
+            const double pair = wGlide / std::sqrt(1.0 + 2.0 * rho * w[0] * w[1]);
+            for (int j = 0; j < 2; ++j)
+                w[j] *= pair * std::sqrt(power * (1.0 - gg[j] * gg[j]) / (gg[j] * gg[j]));
+        }
+        double out = x[i];
+        if (wFixed > 0.0)
+            out += wFixed * fixed.step(i, df, gf, x[i]);
+        for (int j = 0; j < 2; ++j)
+            out += w[j] * glide[j].step(i, dg[j], gg[j], x[i]);
+        y[i] += static_cast<float>(out);
+    }
+}
+
 // 3. combs over the whole signal (lead-in samples before t = 0 included)
 static inline Signal combs(const Settings& s, const Tables& t, const Signal& x)
 {
@@ -610,6 +756,11 @@ static inline Signal combs(const Settings& s, const Tables& t, const Signal& x)
     Signal y(static_cast<size_t>(n), 0.0);
     for (const double f : f0)
     {
+        if (s.shepard != 0.0)
+        {
+            glidingComb(s, t, x, f, y);
+            continue;
+        }
         const double d0 = s.fs / f;
         const double dmax = d0 * std::exp2(s.lfoPitch / 12.0) + 4.0;
         const int size = nextPowerOf2(static_cast<int>(dmax) + 4), mask = size - 1;

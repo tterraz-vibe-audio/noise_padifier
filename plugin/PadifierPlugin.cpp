@@ -320,6 +320,8 @@ protected:
             set(p, "Reverse", "reverse", "");
             p.hints |= kParameterIsBoolean | kParameterIsInteger;
             break;
+        case kParamShepard:     set(p, "Shepard", "shepard", "%"); break;
+        case kParamShepardRate: set(p, "Shepard rate", "shepardrate", "oct/s"); break;
         case kParamPhasePitch:
         case kParamPhaseTone:
         case kParamPhaseResonance:
