@@ -17,7 +17,9 @@
  *    with the LFO on the filters (fixed filters then off); a
  *    change of length rebuilt by the thread and crossfaded in; pre-delay: the wet signal delayed
  *    exactly; low cut, high cut; width 0: L == R; presets finite; meters; FPU state of the caller
- *    restored.
+ *    restored; image (state "image"): set before the start, the convolution with the response
+ *    with the image; set at 0.5 s, the new response 1 s later; then emptied, the response
+ *    without image.
  * 4. Cost (printed, not checked): time per second of audio.
  * The impulse responses themselves are tested by tests/test_ir.cpp.
  */
@@ -262,13 +264,17 @@ struct Change {
 
 static void processPlugin(const float* values, const double sr, const std::vector<float>& L, const std::vector<float>& R,
                           std::vector<float>& oL, std::vector<float>& oR, const std::vector<Change>& changes = {},
-                          float* outs = nullptr, uint32_t* latency = nullptr)
+                          float* outs = nullptr, uint32_t* latency = nullptr,
+                          const std::vector<std::pair<size_t, std::string>>& images = {})
 {
     d_nextSampleRate = sr;
     d_nextBufferSize = 512;
     PluginExporter p(nullptr, nullptr, nullptr, nullptr);
     for (int i = 0; i < kPresetParamCount; ++i)
         p.setParameterValue(i, values[i]);
+    size_t im = 0;
+    for (; im < images.size() && images[im].first == 0; ++im)
+        p.setState(kStateKeys[kStateImage], images[im].second.c_str());   // as a project loaded
     p.activate();
     if (latency)
         *latency = p.getLatency();
@@ -286,9 +292,17 @@ static void processPlugin(const float* values, const double sr, const std::vecto
             std::this_thread::sleep_for(std::chrono::milliseconds(300));
             ++c;
         }
+        while (im < images.size() && images[im].first <= n)
+        {
+            p.setState(kStateKeys[kStateImage], images[im].second.c_str());   // from the interface
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            ++im;
+        }
         size_t f = std::min<size_t>(kSizes[k++ % 5], N - n);
         if (c < changes.size())
             f = std::min(f, changes[c].at - n);
+        if (im < images.size())
+            f = std::min(f, images[im].first - n);
         const float* in[2] = { &L[n], &R[n] };
         float* out[2] = { &oL[n], &oR[n] };
         p.run(in, out, static_cast<uint32_t>(f));
@@ -494,6 +508,48 @@ static void testPlugin()
     std::snprintf(what, sizeof(what), "%d presets: finite output, input meter about -12 dBFS, largest peak %.2f (< 1)",
                   kPadifierPresetCount, worstPeak);
     check(finite && worstPeak < 1.0, what);
+
+    // image (state "image"): before the start, then changed at 0.5 s, then emptied at 0.5 s
+    {
+        std::vector<uint8_t> px(static_cast<size_t>(PadifierImage::kWidth) * PadifierImage::kHeight * 4);
+        for (size_t i = 0; i < px.size(); ++i)
+            px[i] = static_cast<uint8_t>((i % 4) == 3 ? 255 : (i / 4) % 251);
+        const PadifierImage::Image im1 = PadifierImage::fromRGBA(px.data(), PadifierImage::kWidth, PadifierImage::kHeight, "a.png");
+        for (size_t i = 0; i < px.size(); ++i)
+            px[i] = static_cast<uint8_t>((i % 4) == 3 ? 255 : (i / 4 / PadifierImage::kWidth) * 2);
+        const PadifierImage::Image im2 = PadifierImage::fromRGBA(px.data(), PadifierImage::kWidth, PadifierImage::kHeight, "b.png");
+        const std::string s1 = PadifierImage::encode(im1), s2 = PadifierImage::encode(im2);
+        neutral(v);
+        v[kParamImageScale] = 1.0f;
+        v[kParamImageLow] = 200.0f;
+        const PadifierIR::Response r1 = PadifierIR::generate(PadifierIR::fromParams(v, fs, PadifierImage::decode(s1.c_str())));
+        const PadifierIR::Response r2 = PadifierIR::generate(PadifierIR::fromParams(v, fs, PadifierImage::decode(s2.c_str())));
+        const PadifierIR::Response r0 = PadifierIR::generate(PadifierIR::fromParams(v, fs));
+        const auto lateError = [&](const PadifierIR::Response& r, const size_t from) {
+            double err = 0.0, pk = 0.0;
+            for (size_t t = from; t + 256 < N; t += 3)
+            {
+                const double y = direct(L, r.h[0][0], t);
+                pk = std::max(pk, std::fabs(y));
+                err = std::max(err, std::fabs(oL[t + 256] - y));
+            }
+            return err / pk;
+        };
+        processPlugin(v, fs, L, R, oL, oR, {}, nullptr, nullptr, { { 0, s1 } });
+        e = std::max(convolutionError(oL, N, [&](size_t t) { return direct(L, r1.h[0][0], t); }, peak),
+                     convolutionError(oR, N, [&](size_t t) { return direct(R, r1.h[1][1], t); }, peak));
+        const double e1 = lateError(r0, 0);
+        std::snprintf(what, sizeof(what), "image set before the start: the convolution with its response (error %.2e; "
+                      "%.2f from the response without image)", e, e1);
+        check(e < 1e-5 && e1 > 0.1, what);
+        processPlugin(v, fs, L, R, oL, oR, {}, nullptr, nullptr, { { 0, s1 }, { 24000, s2 } });
+        const double e2 = lateError(r2, 72000);
+        processPlugin(v, fs, L, R, oL, oR, {}, nullptr, nullptr, { { 0, s1 }, { 24000, "" } });
+        const double e3 = lateError(r0, 72000);
+        std::snprintf(what, sizeof(what), "image changed at 0.5 s: the new response 1 s later (error %.2e); emptied: the "
+                      "response without image (%.2e)", e2, e3);
+        check(e2 < 1e-5 && e3 < 1e-5, what);
+    }
 
     // FPU state of the caller
 #if defined(__SSE__) || defined(_M_X64)

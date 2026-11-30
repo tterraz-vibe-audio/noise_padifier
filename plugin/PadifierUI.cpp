@@ -22,7 +22,12 @@
  * settings...", name typed in the box; delete with the cross of a saved preset, clicked twice).
  * Two themes, Dusk (dark) and Pearl (light), switched by the DUSK | PEARL pill of the header; the
  * choice is a preference of the user (PadifierPrefs.hpp), not saved with the project.
- * RANDOM (header, by Bypass): draws every setting of a preset at random (Bypass kept).
+ * RANDOM (header, by Bypass): draws every setting of a preset at random (Bypass and the image kept).
+ * IMAGE (bottom right): a picture file drawn into the response (PadifierImage.hpp), seen in a
+ * spectrogram of the pad: LOAD (or a click on the thumbnail) opens the file browser of DPF, the
+ * picture is read here (stb_image of DPF, static copy), reduced and sent to the DSP as the state
+ * "image" (saved with the project, not part of a preset nor of the A / B sets); CLEAR removes it;
+ * LOG | LIN and LOW: frequency scale and bottom of the image; INVERT: grey levels inverted.
  */
 
 #include "DistrhoUI.hpp"
@@ -31,6 +36,28 @@
 #include "PadifierUserPresets.hpp"
 #include "NoiseIR.hpp"
 #include "Convolver.hpp"
+#include "PadifierImage.hpp"
+
+// picture files: the stb_image of DPF (used by NanoVG), a static copy of our own
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_BMP
+#define STBI_ONLY_GIF
+#define STBI_ONLY_TGA
+#define STBI_WINDOWS_UTF8
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+#pragma GCC diagnostic ignored "-Wshadow"
+#pragma GCC diagnostic ignored "-Wmisleading-indentation"
+#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#pragma GCC diagnostic ignored "-Wshift-negative-value"
+#include "src/nanovg/stb_image.h"
+#pragma GCC diagnostic pop
 
 #include <chrono>
 #include <cmath>
@@ -156,12 +183,19 @@ static const Rect kSecMotion = { 750, 70, 230, 400 };   // 4 MOTION
 static const Rect kSecOut    = { 990, 70, 190, 400 };   // 5 OUTPUT
 static const Rect kBottom    = { 20, 480, 1160, 268 };
 static const Rect kMap       = { 150, 494, 620, 222 };  // time-frequency map of the response
-static const Rect kTonePlot  = { 830, 494, 320, 104 };  // spectrum of the pad
+static const Rect kTonePlot  = { 830, 494, 320, 84 };   // spectrum of the pad
+// IMAGE, under the meters: thumbnail (a click loads), LOAD, CLEAR, LOG | LIN, INVERT, knob LOW
+static const float kImageY = 658.0f;                     // divider above the block
+static const Rect kImageThumb = { 834, 684, 96, 56 };
+static const Rect kImageLoad  = { 940, 684, 56, 22 };
+static const Rect kImageClear = { 1000, 684, 56, 22 };
+static const Rect kImageScale = { 940, 714, 64, 22 };    // LOG | LIN
+static const Rect kImageInvert = { 1008, 714, 48, 22 };
 
 enum { kKnobColour = 0, kKnobDensity, kKnobSeed, kKnobNote, kKnobResonance, kKnobLfoPitch, kKnobLength,
        kKnobSwell, kKnobDecay, kKnobDamping, kKnobBloom, kKnobLfoRate, kKnobLfoTone, kKnobLfoResonance,
        kKnobLfoDensity, kKnobLfoLowCut, kKnobLfoHighCut, kKnobPanRate, kKnobPanDepth, kKnobCross, kKnobMix, kKnobOutput, kKnobLowCut, kKnobHighCut, kKnobPredelay,
-       kKnobWidth, kNumKnobs };
+       kKnobWidth, kKnobImageLow, kNumKnobs };
 
 // a round knob
 struct KnobDef {
@@ -241,6 +275,10 @@ static const KnobDef kKnobs[kNumKnobs] = {
       "Delay of the pad: it starts later than the dry sound. A change crossfades in 30 ms." },
     { kParamWidth,    1130.0f, 380.0f, 22.0f, "WIDTH",
       "Stereo width of the pad: 0 % mono, 100 % as made, 200 % side doubled." },
+    { kParamImageLow, 1112.0f, 694.0f, 15.0f, "LOW",
+      "Frequency of the bottom of the image; its top is 20 kHz. Below it the response is at -60 dB: "
+      "raise it to keep the image out of the lows (on the log scale they are coarse), lower it for a "
+      "full-range pad." },
 };
 
 static const Rect kTune     = { 222, 104, 176, 28 };   // OFF | COMB | CHORD
@@ -303,12 +341,13 @@ static const Rect kBypass  = { 1066, 14, 114, 30 };
 
 // meters: three horizontal bars in the bottom panel, under the spectrum
 static const float kMeterX = 880.0f, kMeterW = 220.0f, kMeterH = 9.0f;
-static const float kMeterY[3] = { 650.0f, 672.0f, 694.0f };   // IN, PAD, OUT
+static const float kMeterY[3] = { 606.0f, 624.0f, 642.0f };   // IN, PAD, OUT
 
 // hover zones with a tooltip (knobs are handled separately)
 enum {
     kZoneTune = 0, kZoneTuneInfo, kZoneEnvInfo, kZoneMap, kZoneTonePlot, kZonePreset,
-    kZoneBypass, kZoneTheme, kZoneAB, kZoneCopy, kZoneIn, kZoneWet, kZoneOut, kZoneRandom, kNumZones
+    kZoneBypass, kZoneTheme, kZoneAB, kZoneCopy, kZoneIn, kZoneWet, kZoneOut, kZoneRandom,
+    kZoneImageThumb, kZoneImageLoad, kZoneImageClear, kZoneImageScale, kZoneImageInvert, kNumZones
 };
 
 struct Zone {
@@ -328,8 +367,8 @@ static const Zone kZones[kNumZones] = {
       "host." },
     { kMap, "TIME-FREQUENCY MAP",
       "Level of the response against time (left to right, 0 to Length) and frequency (bottom to "
-      "top, 20 Hz to 20 kHz): envelope, swell and decay, damping, bloom, LFO on the tone and on the filters. "
-      "Lines: notes of the combs with their vibrato. Colour of the noise: see the spectrum." },
+      "top, 20 Hz to 20 kHz): envelope, swell and decay, damping, bloom, LFO on the tone and on the filters, "
+      "image. Lines: notes of the combs with their vibrato. Colour of the noise: see the spectrum." },
     { kTonePlot, "SPECTRUM OF THE PAD",
       "Colour of the noise and the Low cut and High cut filters (dB, highest point at 0 dB; at their "
       "centre when the LFO sweeps them)." },
@@ -351,8 +390,23 @@ static const Zone kZones[kNumZones] = {
     { { kMeterX - 46, kMeterY[2] - 7, kMeterW + 100, 16 }, "OUT", "Output peak level, dBFS." },
     { kRandom, "RANDOM",
       "Draws every setting at random over the travel of its knob (lists, seed, note and phases: one "
-      "of their values); Bypass is kept. Output may come out high. To come back, copy to the other "
-      "set (A>B) first." },
+      "of their values); Bypass and the image (with its scale and Low) are kept. Output may come out "
+      "high. To come back, copy to the other set (A>B) first." },
+    { kImageThumb, "IMAGE",
+      "A picture drawn into the response: send a short click into the pad and it appears in a "
+      "spectrogram (time left to right over Length, frequency from LOW to 20 kHz; white 0 dB, black "
+      "-60 dB). It multiplies the envelope, damping, filters and the rest. Click to load a picture." },
+    { kImageLoad, "LOAD",
+      "Reads a picture (PNG, JPEG, BMP, GIF, TGA) and draws it into the response. It is reduced to "
+      "256 x 128 grey levels and saved with the project (not with the presets nor the A / B sets)." },
+    { kImageClear, "CLEAR", "Removes the image: the response without it." },
+    { kImageScale, "SCALE",
+      "Frequency scale of the image, to match the spectrum analyser. LOG: octaves of equal height "
+      "(most analysers); LIN: hertz of equal height (the image fills the highs). The map on the left "
+      "has a log axis: an image on LIN looks squeezed into its top." },
+    { kImageInvert, "INVERT",
+      "Inverts the grey levels: a dark drawing on a light background is then heard (and seen) as a "
+      "light drawing on silence. Transparent parts, black, become white." },
 };
 
 static const int kHoverZoneBase = 100;
@@ -413,6 +467,20 @@ protected:
     {
         if (std::strcmp(key, kStateKeys[kStateAB]) == 0)
             readABState(value);
+        else if (std::strcmp(key, kStateKeys[kStateImage]) == 0)
+        {
+            fImage = PadifierImage::decode(value);
+            fImageError.clear();
+            repaint();
+        }
+    }
+
+    // a picture chosen in the file browser (nullptr: cancelled)
+    void uiFileBrowserSelected(const char* const filename) override
+    {
+        if (filename == nullptr)
+            return;
+        loadImage(filename);
     }
 
     void programLoaded(const uint32_t index) override
@@ -466,6 +534,21 @@ protected:
             fDemoNameDone = true;
             startNaming();
             fNameText = PADIFIER_UI_DEMO_NAME;
+        }
+#endif
+#ifdef PADIFIER_UI_DEMO_IMAGE
+        // screenshots: a picture loaded at the start (path of the file, a string)
+        if (!fDemoImageDone)
+        {
+            fDemoImageDone = true;
+            loadImage(PADIFIER_UI_DEMO_IMAGE);
+# ifdef PADIFIER_UI_DEMO_IMAGE_INVERT
+            setOnce(kParamImageInvert, 1.0f);
+# endif
+# ifdef PADIFIER_UI_DEMO_IMAGE_LIN
+            setOnce(kParamImageScale, 1.0f);
+            setOnce(kParamImageLow, 20.0f);
+# endif
         }
 #endif
         // meters: at most 30 repaints per second
@@ -585,6 +668,10 @@ protected:
         if (kBypass.contains(x, y)) { toggle(kParamBypass); return true; }
         if (kTheme.contains(x, y)) { setTheme(static_cast<int>(segmentAt(kTheme, x, PadifierPrefs::kThemeCount))); return true; }
         if (kTune.contains(x, y)) { setOnce(kParamTune, segmentAt(kTune, x, 3)); return true; }
+        if (kImageLoad.contains(x, y) || kImageThumb.contains(x, y)) { browseImage(); return true; }
+        if (kImageClear.contains(x, y)) { clearImage(); return true; }
+        if (kImageScale.contains(x, y)) { setOnce(kParamImageScale, segmentAt(kImageScale, x, 2)); return true; }
+        if (kImageInvert.contains(x, y)) { toggle(kParamImageInvert); return true; }
 
         if (k < 0)
             return false;
@@ -827,7 +914,7 @@ private:
     static bool logarithmic(const int p)
     {
         return p == kParamLength || p == kParamLowCut || p == kParamHighCut || p == kParamDensity || p == kParamLfoRate
-            || p == kParamPanRate;
+            || p == kParamPanRate || p == kParamImageLow;
     }
 
     static bool whole(const int p)
@@ -959,14 +1046,26 @@ private:
         std::istringstream in(other + 6);
         in.imbue(std::locale::classic());
         float values[kPresetParamCount];
-        for (int i = 0; i < kPresetParamCount; ++i)
+        int i = 0;
+        for (; i < kPresetParamCount; ++i)
         {
-            float v = kPadifierRanges[i].def;
-            char comma = ',';
-            if (!(in >> v) || !std::isfinite(v) || (i + 1 < kPresetParamCount && !(in >> comma)) || comma != ',')
+            float v;
+            if (!(in >> v) || !std::isfinite(v))
                 return;
             values[i] = clampValue(i, v);
+            char comma = ',';
+            if (!(in >> comma))
+            {
+                ++i;
+                break;   // end of the list
+            }
+            if (comma != ',')
+                return;
         }
+        if (i < kParamImageScale)
+            return;
+        for (; i < kPresetParamCount; ++i)
+            values[i] = kPadifierRanges[i].def;   // a set saved by 1.4.0: no image settings
         fSlot = slot[5] - '0';
         Slot& s = fSlots[1 - fSlot];
         for (int i = 0; i < kPresetParamCount; ++i)
@@ -999,8 +1098,8 @@ private:
         for (int i = 0; i < kPresetParamCount; ++i)
         {
             const PadifierRange& r = kPadifierRanges[i];
-            if (!isPresetParam(i))
-                values[i] = fValues[i];
+            if (!isPresetParam(i) || i == kParamImageScale || i == kParamImageLow || i == kParamImageInvert)
+                values[i] = fValues[i];   // bypass; the image is kept, and how it is laid out
             else if (whole(i) || (i >= kParamPhasePitch && i <= kParamPhaseHighCut))
             {
                 std::uniform_int_distribution<int> pick(static_cast<int>(r.min), static_cast<int>(r.max));
@@ -1293,7 +1392,7 @@ private:
 
     PadifierIR::Settings irSettings() const
     {
-        return PadifierIR::fromParams(fValues, sampleRate());
+        return PadifierIR::fromParams(fValues, sampleRate(), fImage);
     }
 
     static void frequencyText(const double hz, char* buf, const size_t size)
@@ -1456,6 +1555,11 @@ private:
             break;
         case kParamWidth:  std::snprintf(buf, size, "%.0f %%", v); break;
         case kParamOutput: std::snprintf(buf, size, "%+.1f dB", v); break;
+        case kParamImageLow:
+            frequencyText(v, buf, size);
+            if (detail && !fImage)
+                std::snprintf(buf + std::strlen(buf), size - std::strlen(buf), " (no image)");
+            break;
         default:           std::snprintf(buf, size, "%.2f", v); break;
         }
     }
@@ -1547,6 +1651,7 @@ private:
                 || fValues[kParamLfoTone] > 0.0f || fValues[kParamLfoLowCut] > 0.0f || fValues[kParamLfoHighCut] > 0.0f
                 || (fValues[kParamDensity] < kDensitySmooth && fValues[kParamLfoDensity] > 0.0f);
         case kParamPanRate:  return fValues[kParamPanDepth] > 0.0f;
+        case kParamImageLow: return fImage != nullptr;
         default:             return true;
         }
     }
@@ -2267,6 +2372,115 @@ private:
         drawMap();
         drawTonePlot();
         drawMeters();
+        drawImageBlock();
+    }
+
+    // IMAGE: thumbnail in the colours of the map, file name, LOAD, CLEAR, LOG | LIN, LOW
+    void drawImageBlock()
+    {
+        divider(kBottom.x + 790, kBottom.x + kBottom.w - 14, kImageY);
+        label(kImageThumb.x, kImageY + 14, 10, fT->text, ALIGN_LEFT | ALIGN_MIDDLE, "IMAGE", 1);
+        const char* const name = !fImageError.empty() ? fImageError.c_str() : fImage ? fImage->name.c_str() : "none";
+        save();
+        scissor(kImageThumb.x + 52, kImageY + 6, kImageClear.x + kImageClear.w - kImageThumb.x - 52, 16);
+        label(kImageThumb.x + 52, kImageY + 14, 9, fImageError.empty() ? fT->faint : fT->gold, ALIGN_LEFT | ALIGN_MIDDLE, name);
+        restore();
+
+        const Rect& t = kImageThumb;
+        updateThumb();
+        beginPath();
+        rect(t.x, t.y, t.w, t.h);
+        if (fImage && fThumb.isValid())
+            fillPaint(imagePattern(t.x, t.y, t.w, t.h, 0.0f, fThumb, 1.0f));
+        else
+            fillColor(fT->plot);
+        fill();
+        strokeWidth(1.0f);
+        strokeColor(fHover == kHoverZoneBase + kZoneImageThumb ? fT->hoverEdge : fT->panelEdge);
+        stroke();
+        if (!fImage)
+            label(t.x + t.w * 0.5f, t.y + t.h * 0.5f, 9, fT->faint, ALIGN_CENTER | ALIGN_MIDDLE, "click to load", 0.3f);
+
+        button(kImageLoad, false, "LOAD", 9.5f);
+        if (!fImage)
+            globalAlpha(0.35f);
+        button(kImageClear, false, "CLEAR", 9.5f);
+        static const char* const scales[2] = { "LOG", "LIN" };
+        segmented(kImageScale, scales, 2, PadifierLaw::choice(fValues[kParamImageScale], 2), 9.5f);
+        button(kImageInvert, fValues[kParamImageInvert] > 0.5f, "INVERT", 8.5f);
+        if (!fImage)
+            globalAlpha(1.0f);
+        drawKnob(kKnobImageLow);
+    }
+
+    // thumbnail of the image as used (inverted or not), made again when the image, Invert or the
+    // theme changes
+    void updateThumb()
+    {
+        const bool invert = fValues[kParamImageInvert] > 0.5f;
+        if (!fImage || (fThumb.isValid() && fThumbImage == fImage && fThumbTheme == fTheme && fThumbInvert == invert))
+            return;
+        fThumbImage = fImage;
+        fThumbTheme = fTheme;
+        fThumbInvert = invert;
+        const int w = PadifierImage::kWidth, h = PadifierImage::kHeight;
+        std::vector<unsigned char> rgba(static_cast<size_t>(w) * h * 4);
+        for (size_t i = 0; i < static_cast<size_t>(w) * h; ++i)
+        {
+            const float g = fImage->grey[i] / 255.0f;
+            const Color c = mapColour(invert ? 1.0f - g : g);
+            rgba[4 * i] = static_cast<unsigned char>(std::lround(c.red * 255.0f));
+            rgba[4 * i + 1] = static_cast<unsigned char>(std::lround(c.green * 255.0f));
+            rgba[4 * i + 2] = static_cast<unsigned char>(std::lround(c.blue * 255.0f));
+            rgba[4 * i + 3] = 255;
+        }
+        if (fThumb.isValid())
+            fThumb.update(rgba.data());
+        else
+            fThumb = createImageFromRGBA(w, h, rgba.data(), 0);
+    }
+
+    // ---- image: file browser, reading, state
+
+    void browseImage()
+    {
+        FileBrowserOptions opts;
+        opts.title = "Noise Padifier: picture to draw into the response";
+        opts.saving = false;
+        openFileBrowser(opts);
+    }
+
+    // reads the picture; the state "image" goes to the DSP (and the host, with the project)
+    void loadImage(const char* const path)
+    {
+        int w = 0, h = 0, n = 0;
+        unsigned char* data = nullptr;
+        if (stbi_info(path, &w, &h, &n) && w > 0 && h > 0 && w <= 16384 && h <= 16384
+            && static_cast<double>(w) * h <= 64e6)
+            data = stbi_load(path, &w, &h, &n, 4);
+        if (data == nullptr)
+        {
+            fImageError = "cannot read " + PadifierImage::baseName(path);
+            repaint();
+            return;
+        }
+        const PadifierImage::Image im = PadifierImage::fromRGBA(data, w, h, path);
+        stbi_image_free(data);
+        const std::string text = PadifierImage::encode(im);
+        fImage = PadifierImage::decode(text.c_str());
+        fImageError.clear();
+        setState(kStateKeys[kStateImage], text.c_str());
+        repaint();
+    }
+
+    void clearImage()
+    {
+        if (!fImage && fImageError.empty())
+            return;
+        fImage = nullptr;
+        fImageError.clear();
+        setState(kStateKeys[kStateImage], "");
+        repaint();
     }
 
     void drawMap()
@@ -2649,10 +2863,17 @@ private:
 
     float fValues[kParamCount];
     // time-frequency map of the response: image, and what it was made for
-    static const int kMapW = 200, kMapH = 72;
+    static const int kMapW = 310, kMapH = 111;   // half the size drawn (the image needs it)
     NanoImage fMap;
     PadifierIR::Settings fMapSettings;
     int fMapTheme = -1;
+    // image of the response (state "image") and its thumbnail; a picture that could not be read
+    PadifierImage::Shared fImage;
+    std::string fImageError;
+    NanoImage fThumb;
+    PadifierImage::Shared fThumbImage;   // the image of the thumbnail (kept: no address reused)
+    int fThumbTheme = -1;
+    bool fThumbInvert = false;
     int fTheme = PadifierPrefs::kThemeDusk;
     const Theme* fT = &kThemes[PadifierPrefs::kThemeDusk];
     FontId fFont = 0;
@@ -2705,6 +2926,9 @@ private:
 #endif
 #ifdef PADIFIER_UI_DEMO_NAME
     bool fDemoNameDone = false;
+#endif
+#ifdef PADIFIER_UI_DEMO_IMAGE
+    bool fDemoImageDone = false;
 #endif
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PadifierUI)

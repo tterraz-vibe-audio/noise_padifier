@@ -15,7 +15,7 @@ for p in patches/*.patch; do
 done
 
 mkdir -p build
-DPF_INC="-Iplugin -Idpf/distrho -Idpf/dgl -DDISTRHO_PLUGIN_TARGET_EXPORT -DDISTRHO_IS_STANDALONE=0"
+DPF_INC="-Iplugin -Idpf/distrho -Idpf/dgl -DDISTRHO_PLUGIN_TARGET_EXPORT -DDISTRHO_IS_STANDALONE=0 -DDGL_USE_FILE_BROWSER"
 BENCH_ARG=${BENCH:+--bench}
 echo "== Impulse response and DSP tests, strict floating point"
 gcc -O2 -c plugin/pffft/pffft.c -o build/pffft.o

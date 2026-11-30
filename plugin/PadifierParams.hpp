@@ -56,6 +56,10 @@ enum PadifierParam {
     kParamPhaseDensity,   // on Density
     kParamPhaseLowCut,    // on the high-pass
     kParamPhaseHighCut,   // on the low-pass
+    // after 1.4.0: an image drawn into the response (PadifierImage.hpp; the image is the state "image")
+    kParamImageScale,     // frequency scale of the image: 0 log, 1 linear
+    kParamImageLow,       // frequency of the bottom of the image, Hz
+    kParamImageInvert,    // 1: grey levels inverted (a dark drawing on a light background)
     // outputs
     kParamMeterIn,        // input peak, dBFS
     kParamMeterWet,       // wet peak, dBFS
@@ -103,6 +107,9 @@ static const PadifierRange kPadifierRanges[kParamCount] = {
     {   0.0f,     3.0f,     0.0f },   // phase density
     {   0.0f,     3.0f,     0.0f },   // phase low cut
     {   0.0f,     3.0f,     0.0f },   // phase high cut
+    {   0.0f,     1.0f,     0.0f },   // image scale: log
+    {  20.0f,  5000.0f,   100.0f },   // image low, Hz
+    {   0.0f,     1.0f,     0.0f },   // image invert: off
     { -60.0f,     6.0f,   -60.0f },   // meter in
     { -60.0f,     6.0f,   -60.0f },   // meter wet
     { -60.0f,     6.0f,   -60.0f },   // meter out
@@ -117,7 +124,7 @@ static const float kDensitySmooth = 10000.0f; // density at its maximum: Gaussia
 static inline bool isIRParam(const int i)
 {
     return i == kParamColour || i == kParamLength || i == kParamSwell || i == kParamDecay || i == kParamSeed
-        || (i >= kParamDensity && i <= kParamCross) || (i >= kParamLfoResonance && i <= kParamPhaseHighCut)
+        || (i >= kParamDensity && i <= kParamCross) || (i >= kParamLfoResonance && i <= kParamImageInvert)
         || i == kParamLowCut || i == kParamHighCut;
 }
 
@@ -147,6 +154,7 @@ static const int kChordCount = sizeof(kChords) / sizeof(kChords[0]);
 static const char* const kTuneNames[] = { "off", "comb", "chord" };
 static const char* const kPhaseNames[] = { "0", "90", "180", "270" };   // degrees
 static const int kPhaseCount = 4;
+static const char* const kImageScaleNames[] = { "log", "linear" };
 static const int kLfoPhaseTargets = kParamPhaseHighCut - kParamPhasePitch + 1;   // pitch, tone, resonance,
                                                                                  // density, low cut, high cut
 
@@ -222,9 +230,10 @@ static const PadifierPreset kPadifierPresets[] = {
 
 static const int kPadifierPresetCount = sizeof(kPadifierPresets) / sizeof(kPadifierPresets[0]);
 
-// States saved with the project, written by the UI only (the DSP ignores them)
-enum { kStateAB = 0, kStateCount };
-static const char* const kStateKeys[kStateCount] = { "ab" };
+// States saved with the project, written by the UI: the A/B sets (the DSP ignores them) and the
+// image of the response (PadifierImage.hpp; used by the DSP)
+enum { kStateAB = 0, kStateImage, kStateCount };
+static const char* const kStateKeys[kStateCount] = { "ab", "image" };
 
 // ------------------------------------------------------------------------------------------------
 

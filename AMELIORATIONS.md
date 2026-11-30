@@ -99,6 +99,50 @@ fixe sur le bruit équivaut exactement au même filtre sur la sortie.
 - Vérifié : tests des réponses et du DSP (deux compilations), `./build.sh` complet sans
   avertissement, validateur 47/47 Linux et Windows, manuels FR/EN de 18 pages sans avertissement.
 
+## Après la 1.4.0 (session 79, 2026-11-30 ; non publié, prochaine release = 1.5.0)
+- **Image dans la réponse** (demande de l'utilisateur : qu'une image apparaisse dans un analyseur
+  de spectre quand on envoie une impulsion brève ; prototype Python d'abord, puis choix de
+  l'utilisateur : **bouton LOG | LIN**, **bouton de la fréquence basse** de l'image, image
+  **multipliée** avec tous les autres réglages, rien neutralisé). `plugin/PadifierImage.hpp` :
+  l'interface lit l'image (PNG, JPEG, BMP, GIF, TGA ; `stb_image` de DPF, copie statique),
+  la réduit à 256 × 128 niveaux de gris (moyenne de surface, transparence sur noir, luma
+  Rec. 709) et l'envoie au DSP dans l'état DPF `image` (`PIMG1 256 128 <base64> <nom>`, 43,7 ko,
+  sauvé avec le projet ; ni dans les préréglages ni dans A/B). `NoiseIR.hpp` : un facteur de plus
+  dans le gain de la TFCT, 10^(-60 (1 - l) / 20), l le niveau (bilinéaire) en x = t / Length et
+  y = log(f / Low) / log(top / Low) (LOG) ou (f - Low) / (top - Low) (LIN), top = min(20 kHz,
+  fs / 2) ; hors de l'image -60 dB. Paramètres `kParamImageScale` (log, linear) et
+  `kParamImageLow` (20-5 000 Hz, 100 par défaut), après les phases (sorties décalées) ; sans image
+  ils n'ont pas d'effet (pas de reconstruction). DSP : `setState` décode hors du fil audio, image
+  sous `fImageMutex`, reconstruction par le fil. Interface : bloc IMAGE sous les vu-mètres
+  (vignette aux couleurs de la carte, clic = charger ; LOAD, CLEAR, LOG | LIN, bouton LOW),
+  spectre ramené à 84 points de haut, vu-mètres resserrés ; carte passée à 310 × 111 ; RANDOM
+  garde l'image, son échelle et Low ; ensembles A/B de la 1.4.0 relus (réglages de l'image par
+  défaut) ; clés `imagescale`, `imagelow` des préréglages de l'utilisateur.
+  `DISTRHO_UI_FILE_BROWSER` (navigateur de fichiers de DPF), `DISTRHO_PLUGIN_MINIMUM_BUFFER_SIZE`
+  65536 (LV2 : place pour l'état), `-DDGL_USE_FILE_BROWSER` dans les tests de `build.sh`.
+  Réglage de capture `-DPADIFIER_UI_DEMO_IMAGE=\"Z:/chemin/image.png\"`
+  (`-DPADIFIER_UI_DEMO_IMAGE_LIN` : LIN, Low 20 Hz).
+- Vérifié : réponses des 13 préréglages identiques au bit près sans image (44,1 et 48 kHz,
+  avant/après) ; `test_ir` § 8 (réduction, état relu, frontière à 60 dB en LOG et LIN, gris 128 à
+  0,1 dB de la loi, le long du temps, réglages sans image ignorés) ; `test_dsp` (image avant le
+  départ : sortie = convolution ; changée à 0,5 s : nouvelle réponse 1 s après ; vidée : réponse
+  sans image) ; tests en options strictes et `-ffast-math` ; compilation Windows et Linux sans
+  avertissement ; validateur VST3 47/47 Linux et Windows ; captures Dusk et Pearl (LIN) sous Wine
+  (image chargée par le réglage de capture). Coût d'une reconstruction avec image : 192 kHz,
+  30 s, tous traitements : 2,0 s.
+- **INVERT** (même session, demande de l'utilisateur après la question des bords d'une image à
+  fond clair : un fond non noir est joué comme du bruit, l'image s'entend « en creux ») :
+  paramètre `kParamImageInvert` (booléen, après Image low ; sans effet sans image), niveau
+  l → 1 - l (hors de l'image toujours -60 dB : un dessin sombre sur fond clair devient un dessin
+  clair sur du silence ; une partie transparente, noire, devient blanche) ; bouton INVERT à côté
+  de LOG | LIN (ramené à 64 points), vignette inversée aussi ; gardé par RANDOM ; clé
+  `imageinvert`. Réglage de capture `-DPADIFIER_UI_DEMO_IMAGE_INVERT`. Vérifié : réponses des
+  préréglages identiques au bit sans image ; `test_ir` (inversée : 60 dB de l'autre côté de la
+  frontière ; sans image ignoré) ; tous les tests ; validateur 47/47 Linux et Windows ; capture
+  sous Wine (image à fond blanc inversée).
+- Reste : navigateur de fichiers essayé dans un vrai hôte (Windows et Linux, non essayé : pas de
+  clic ici) ; écoute ; manuels FR/EN, README, captures à la release.
+
 ## 1.4.0 (publiée en session 77, 2026-11-27)
 - **Bouton RANDOM** (session 75, 2026-11-27 ; demande de l'utilisateur : « le même » que dans
   Brimstone) : dans l'en-tête, entre la pastille de thème et Bypass (préréglages, A/B, copie et

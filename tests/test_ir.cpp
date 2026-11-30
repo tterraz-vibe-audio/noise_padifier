@@ -14,7 +14,10 @@
  * 6. Targets and phases of the LFO: resonance, density, swept low cut and high cut against
  *    their laws; a phase of 90 or 180 degrees moves the motion; settings without effect ignored.
  * 7. Stereo motion and cross: gains of the outputs, energy kept.
- * 8. Cost (printed).
+ * 8. Image (PadifierImage.hpp): reduction of a picture, state text read back; levels of the
+ *    response against the law on the log and linear scales, inverted, along the time; scale, Low
+ *    and Invert without image ignored.
+ * 9. Cost (printed).
  */
 #include "NoiseIR.hpp"
 
@@ -521,9 +524,115 @@ static void testStereo()
     check(r.cross && std::fabs(e0 - 1.0) < 1e-5 && std::fabs(e1 - 1.0) < 1e-5 && std::fabs(ratio - 1.0) < 1e-3 && corr < 0.05, what);
 }
 
+// picture w x h, RGBA, from a function of (x, y) giving (grey 0 .. 255, alpha 0 .. 255)
+template <typename F>
+static std::vector<uint8_t> picture(const int w, const int h, F f)
+{
+    std::vector<uint8_t> px(static_cast<size_t>(w) * h * 4);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+        {
+            int g = 0, a = 255;
+            f(x, y, g, a);
+            uint8_t* const q = &px[(static_cast<size_t>(y) * w + x) * 4];
+            q[0] = q[1] = q[2] = static_cast<uint8_t>(g);
+            q[3] = static_cast<uint8_t>(a);
+        }
+    return px;
+}
+
+static PadifierImage::Shared shared(const PadifierImage::Image& im) { return std::make_shared<PadifierImage::Image>(im); }
+
+static void testImage()
+{
+    using namespace PadifierImage;
+    std::printf("8. Image\n");
+    // reduction: area average, transparent parts on black
+    std::vector<uint8_t> px = picture(512, 384, [](int x, int, int& g, int& a) { g = 255; a = x < 256 ? 255 : 0; });
+    Image im = fromRGBA(px.data(), 512, 384, "pic.png");
+    bool ok = im.grey.size() == static_cast<size_t>(kWidth) * kHeight;
+    for (int y = 0; y < kHeight && ok; ++y)
+        ok = im.grey[static_cast<size_t>(y) * kWidth] == 255 && im.grey[static_cast<size_t>(y) * kWidth + kWidth - 1] == 0
+          && im.grey[static_cast<size_t>(y) * kWidth + 127] == 255 && im.grey[static_cast<size_t>(y) * kWidth + 128] == 0;
+    check(ok, "picture 512 x 384, left half white, right half transparent: 256 x 128, 255 | 0");
+    px = picture(3, 2, [](int x, int y, int& g, int&) { g = x == 1 && y == 0 ? 255 : 0; });
+    im = fromRGBA(px.data(), 3, 2, "");
+    check(im.grey[0] == 0 && im.grey[kWidth / 2] == 255 && im.grey[static_cast<size_t>(kHeight - 1) * kWidth + kWidth / 2] == 0,
+          "picture 3 x 2 enlarged: each pixel a block");
+    // state text
+    px = picture(kWidth, kHeight, [](int x, int y, int& g, int&) { g = (x * 7 + y * 13) & 255; });
+    im = fromRGBA(px.data(), kWidth, kHeight, "/home/someone/\u00e9t\u00e9/logo \x01été.png");
+    const std::string text = encode(im);
+    const Shared back = decode(text.c_str());
+    char what[200];
+    std::snprintf(what, sizeof(what), "state text (%zu bytes): grey levels and file name read back", text.size());
+    check(back && back->grey == im.grey && back->name == im.name && im.name == "logo été.png", what);
+    check(!decode("") && !decode("PIMG1 256 128 AAAA") && !decode((text.substr(0, text.size() / 2) + "!").c_str())
+          && !decode("PIMG1 128 128 ") && text.size() < 50000, "empty, short, damaged or other sizes: no image; under 50 kB");
+
+    // levels of the response: white top half, black bottom half; log scale from 100 Hz:
+    // boundary at 100 x 200^0.5 = 1414 Hz; mid grey (128): -30 dB
+    Settings s = base();
+    s.colour = 0.0;
+    s.length = 2.0;
+    s.swell = 0.0;
+    s.decay = 0.0;
+    px = picture(kWidth, kHeight, [](int, int y, int& g, int&) { g = y < kHeight / 2 ? 255 : 0; });
+    s.image = shared(fromRGBA(px.data(), kWidth, kHeight, ""));
+    check(spectralEnvelope(s), "an image: spectral envelope on");
+    std::vector<Response> r = draws(s);
+    double hi = windowBand(r, s.fs, 1.0, 3000.0, 10000.0) - db(7000.0), lo = windowBand(r, s.fs, 1.0, 300.0, 700.0) - db(400.0);
+    std::snprintf(what, sizeof(what), "log scale: 3-10 kHz (white) %.1f dB above 300-700 Hz (black), law 60 (> 50)", hi - lo);
+    check(hi - lo > 50.0, what);
+    s.imageScale = 1;
+    r = draws(s);
+    hi = windowBand(r, s.fs, 1.0, 12000.0, 18000.0) - db(6000.0);
+    lo = windowBand(r, s.fs, 1.0, 2000.0, 8000.0) - db(6000.0);
+    std::snprintf(what, sizeof(what), "linear scale: boundary at 10.05 kHz, 12-18 kHz %.1f dB above 2-8 kHz (> 50)", hi - lo);
+    check(hi - lo > 50.0, what);
+    s.imageInvert = true;
+    r = draws(s);
+    hi = windowBand(r, s.fs, 1.0, 12000.0, 18000.0) - db(6000.0);
+    lo = windowBand(r, s.fs, 1.0, 2000.0, 8000.0) - db(6000.0);
+    std::snprintf(what, sizeof(what), "inverted: 2-8 kHz (now white) %.1f dB above 12-18 kHz (> 50)", lo - hi);
+    check(lo - hi > 50.0, what);
+    s.imageInvert = false;
+    // grey 128 over white (top), log scale, Low 50 Hz: -30 dB x (1 - 128/255)
+    s.imageScale = 0;
+    s.imageLow = 50.0;
+    px = picture(kWidth, kHeight, [](int, int y, int& g, int&) { g = y < kHeight / 2 ? 255 : 128; });
+    s.image = shared(fromRGBA(px.data(), kWidth, kHeight, ""));
+    r = draws(s);
+    const double edge = 50.0 * std::sqrt(400.0);   // 1 kHz
+    const double step = (windowBand(r, s.fs, 1.0, 3.0 * edge, 10.0 * edge) - db(7.0 * edge))
+                      - (windowBand(r, s.fs, 1.0, 0.1 * edge, 0.5 * edge) - db(0.4 * edge));
+    const double law = -PadifierImage::kFloorDb * (1.0 - 128.0 / 255.0);
+    std::snprintf(what, sizeof(what), "grey 128 under white, Low 50 Hz: %.1f dB lower, law %.1f (within 1 dB)", step, law);
+    check(std::fabs(step - law) < 1.0, what);
+    // along the time: white first half, black second half
+    px = picture(kWidth, kHeight, [](int x, int, int& g, int&) { g = x < kWidth / 2 ? 255 : 0; });
+    s.image = shared(fromRGBA(px.data(), kWidth, kHeight, ""));
+    s.imageLow = 20.0;
+    r = draws(s);
+    const double t1 = windowBand(r, s.fs, 0.5, 200.0, 15000.0), t2 = windowBand(r, s.fs, 1.5, 200.0, 15000.0);
+    std::snprintf(what, sizeof(what), "white then black along the time: second half %.1f dB lower (> 50)", t1 - t2);
+    check(t1 - t2 > 50.0, what);
+
+    // without image, its scale and Low do not change the settings
+    float p[kParamFirstOutput];
+    for (int i = 0; i < kParamFirstOutput; ++i)
+        p[i] = kPadifierRanges[i].def;
+    const Settings d = fromParams(p, 48000.0);
+    p[kParamImageScale] = 1.0f;
+    p[kParamImageLow] = 700.0f;
+    p[kParamImageInvert] = 1.0f;
+    check(fromParams(p, 48000.0) == d && !(fromParams(p, 48000.0, s.image) == d), "scale, Low and Invert without image: the "
+          "same settings");
+}
+
 static void cost()
 {
-    std::printf("8. Cost of a rebuild (all treatments, 30 s, chord of 4 notes, cross)\n");
+    std::printf("9. Cost of a rebuild (all treatments and an image, 30 s, chord of 4 notes, cross)\n");
     for (const double fs : { 48000.0, 96000.0, 192000.0 })
     {
         Settings s = base(fs);
@@ -544,6 +653,9 @@ static void cost()
         s.cross = 1.0;
         s.panDepth = 1.0;
         s.density = 100.0;
+        std::vector<uint8_t> px(static_cast<size_t>(PadifierImage::kWidth) * PadifierImage::kHeight * 4, 200);
+        s.image = std::make_shared<PadifierImage::Image>(PadifierImage::fromRGBA(px.data(), PadifierImage::kWidth,
+                                                                                 PadifierImage::kHeight, ""));
         const auto t0 = std::chrono::steady_clock::now();
         const Response r = generate(s);
         const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -565,6 +677,7 @@ int main(int argc, char** argv)
     testSpectral();
     testLfoTargets();
     testStereo();
+    testImage();
     if (argc > 1 && std::strcmp(argv[1], "--bench") == 0)
         cost();
     std::printf("%s (%d failure%s)\n", gFailures == 0 ? "all impulse response tests passed" : "IMPULSE RESPONSE TESTS FAILED",

@@ -34,7 +34,10 @@
  *      times the magnitude of 2nd-order Butterworth filters swept by the LFO: high-pass
  *      1 / sqrt(1 + (fl / f)^4), fl = Low cut x 2^(depth x lfo(t)), low-pass
  *      1 / sqrt(1 + (f / fh)^4), fh = High cut x 2^(depth x lfo(t)) (the fixed filters of the
- *      pad are then off: PadifierPlugin.cpp);
+ *      pad are then off: PadifierPlugin.cpp),
+ *      times the image, if any (PadifierImage.hpp): 10^(-60 (1 - l) / 20), l the grey level
+ *      (bilinear; 1 - l with Invert) at x = t / length and y = log(f / low) / log(top / low) (log scale) or
+ *      (f - low) / (top - low) (linear), top = min(20 kHz, fs / 2); outside 0 .. 1: -60 dB;
  *    then, in both cases, the fade cos^2 over the last min(20 ms, length / 10);
  * 5. unit energy (sum of h^2 = 1).
  * Then the output o (0 left, 1 right) is made of the direct stream o x cos(c pi / 4) and the
@@ -48,6 +51,7 @@
 #define PADIFIER_NOISE_IR_HPP_INCLUDED
 
 #include "PadifierParams.hpp"
+#include "PadifierImage.hpp"
 #include "pffft/pffft.h"
 
 #include <algorithm>
@@ -87,6 +91,10 @@ struct Settings {
     double panRate = 0.3;    // Hz
     double panDepth = 0.0;   // 0 .. 1
     double cross = 0.0;      // 0 .. 1
+    PadifierImage::Shared image;   // none: nullptr
+    int imageScale = 0;      // 0 log, 1 linear
+    double imageLow = 100.0; // Hz, bottom of the image
+    bool imageInvert = false;  // grey levels inverted
     double fs = 48000.0;
 };
 
@@ -101,8 +109,8 @@ static inline double param(const float* const p, const int i)
     return clampf(p[i], kPadifierRanges[i].min, kPadifierRanges[i].max);
 }
 
-// params: values of all the inputs (kParamFirstOutput)
-static inline Settings fromParams(const float* const p, const double fs)
+// params: values of all the inputs (kParamFirstOutput); image: the state "image" decoded, if any
+static inline Settings fromParams(const float* const p, const double fs, const PadifierImage::Shared& image = nullptr)
 {
     Settings s;
     s.colour = param(p, kParamColour);
@@ -131,6 +139,10 @@ static inline Settings fromParams(const float* const p, const double fs)
     s.panRate = param(p, kParamPanRate);
     s.panDepth = param(p, kParamPanDepth) * 0.01;
     s.cross = param(p, kParamCross) * 0.01;
+    s.image = image;
+    s.imageScale = PadifierLaw::choice(p[kParamImageScale], 2);
+    s.imageLow = param(p, kParamImageLow);
+    s.imageInvert = p[kParamImageInvert] > 0.5f;
     s.fs = fs;
     // settings without effect are set to their defaults, so that they do not cause a rebuild
     const Settings d;
@@ -162,6 +174,12 @@ static inline Settings fromParams(const float* const p, const double fs)
         s.lfoRate = d.lfoRate;
     if (s.panDepth == 0.0)
         s.panRate = d.panRate;
+    if (!s.image)
+    {
+        s.imageScale = d.imageScale;
+        s.imageLow = d.imageLow;
+        s.imageInvert = d.imageInvert;
+    }
     return s;
 }
 
@@ -174,6 +192,8 @@ static inline bool operator==(const Settings& a, const Settings& b)
         && a.lfoDensity == b.lfoDensity && a.lfoLowCut == b.lfoLowCut && a.lfoHighCut == b.lfoHighCut
         && a.lowCut == b.lowCut && a.highCut == b.highCut
         && std::equal(a.phase, a.phase + kLfoTargets, b.phase) && a.panRate == b.panRate && a.panDepth == b.panDepth && a.cross == b.cross
+        && a.image == b.image && a.imageScale == b.imageScale && a.imageLow == b.imageLow
+        && a.imageInvert == b.imageInvert
         && a.fs == b.fs;
 }
 
@@ -184,7 +204,8 @@ static inline int lengthSamples(const Settings& s)
 
 static inline bool spectralEnvelope(const Settings& s)
 {
-    return s.damping != 0.0 || s.bloom != 0.0 || s.lfoTone != 0.0 || s.lfoLowCut != 0.0 || s.lfoHighCut != 0.0;
+    return s.damping != 0.0 || s.bloom != 0.0 || s.lfoTone != 0.0 || s.lfoLowCut != 0.0 || s.lfoHighCut != 0.0
+        || s.image != nullptr;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -307,13 +328,33 @@ static inline double envelope(const Settings& s, const double t)
     return envelopeLaw(s, s.swell * s.length, 0.0, t) * endFade(s, t);
 }
 
-// gain of frequency f at time t: envelope, damping, bloom, LFO on the tone, swept filters (no fade)
+// height of frequency f on the image: 0 bottom (Low) .. 1 top (min(20 kHz, fs / 2)); outside: < 0 or > 1
+static inline double imageHeight(const Settings& s, const double f)
+{
+    const double top = std::fmax(std::fmin(PadifierImage::kTopHz, 0.5 * s.fs), 1.01 * s.imageLow);
+    if (s.imageScale == 0)
+        return f > 0.0 ? std::log(f / s.imageLow) / std::log(top / s.imageLow) : -1.0;
+    return (f - s.imageLow) / (top - s.imageLow);
+}
+
+// gain of the image at height v (imageHeight) and time t (1 without image)
+static inline double imageGainAt(const Settings& s, const double v, const double t)
+{
+    if (!s.image)
+        return 1.0;
+    if (v < 0.0 || v > 1.0)
+        return PadifierImage::gain(0.0);
+    const double l = PadifierImage::level(*s.image, t / s.length, v);
+    return PadifierImage::gain(s.imageInvert ? 1.0 - l : l);
+}
+
+// gain of frequency f at time t: envelope, damping, bloom, LFO on the tone, swept filters, image (no fade)
 static inline double spectralGain(const Settings& s, const double f, const double t)
 {
     double g = envelopeLaw(s, peakTime(s, f), dampingDb(s, f), t);
     if (s.lfoTone != 0.0)
         g *= std::pow(std::fmax(f, 20.0) / 1000.0, s.lfoTone * lfo(s, t, kLfoTone) / kDbPerOctave);
-    return g * sweptFilters(s, f, t);
+    return g * sweptFilters(s, f, t) * imageGainAt(s, imageHeight(s, f), t);
 }
 
 // stereo motion: gain of output o (0 left, 1 right) at time t
@@ -486,7 +527,7 @@ static inline Tables makeTables(const Settings& s)
         // per bin: peak time, start of the fall, slopes (log of the gain per s) of the extra loss and
         // of the fall, log of the frequency for the tone
         std::vector<double> ta(static_cast<size_t>(bins)), tf(static_cast<size_t>(bins)), extra(static_cast<size_t>(bins)),
-            fall(static_cast<size_t>(bins)), lnf(static_cast<size_t>(bins));
+            fall(static_cast<size_t>(bins)), lnf(static_cast<size_t>(bins)), height(static_cast<size_t>(bins));
         const double L = s.length, ln10_20 = std::log(10.0) / 20.0;
         for (int k = 0; k < bins; ++k)
         {
@@ -496,6 +537,7 @@ static inline Tables makeTables(const Settings& s)
             extra[k] = L - ta[k] > 0.0 ? dampingDb(s, f) * ln10_20 / (L - ta[k]) : 0.0;
             fall[k] = L - tf[k] > 0.0 ? kFloorDb * ln10_20 / (L - tf[k]) : 0.0;
             lnf[k] = std::log(std::fmax(f, 20.0) / 1000.0);
+            height[k] = s.image ? imageHeight(s, f) : 0.0;
         }
         t.spectral.resize(static_cast<size_t>(t.frames) * bins);
         for (int j = 0; j < t.frames; ++j)
@@ -523,6 +565,8 @@ static inline Tables makeTables(const Settings& s)
                     v *= std::exp(tone * lnf[k]);
                 if (swept && v != 0.0)
                     v *= butterworthGain(k * s.fs / t.W, fl, fh);
+                if (s.image && v != 0.0)
+                    v *= imageGainAt(s, height[k], tc);
                 g[k] = static_cast<float>(v);
             }
         }

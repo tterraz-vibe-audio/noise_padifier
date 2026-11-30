@@ -42,12 +42,14 @@ static const size_t kMaxNameLength = 24;
 
 // file keys of the preset parameters, by index (symbols of the parameters); the bypass is not
 // saved.  A file of 1.0 has "noise" instead of "colour": ignored, the colour takes its default;
-// so are the keys of the gate of 1.1 and 1.2 (rhythm, duty, attack, release).
+// so are the keys of the gate of 1.1 and 1.2 (rhythm, duty, attack, release).  The image itself
+// is not part of a preset (it belongs to the project).
 static const char* const kUserPresetKeys[kPresetParamCount] = {
     "colour", "length", "swell", "decay", "seed", "lowcut", "highcut", "width", "mix", "output", nullptr,
     "density", "tune", "note", "chord", "resonance", "damping", "bloom", "lforate", "lfopitch", "lfotone",
     "panrate", "pandepth", "cross", "predelay", "lforesonance", "lfodensity", "lfolowcut", "lfohighcut",
     "phasepitch", "phasetone", "phaseresonance", "phasedensity", "phaselowcut", "phasehighcut",
+    "imagescale", "imagelow", "imageinvert",
 };
 
 static inline bool validName(const std::string& name)

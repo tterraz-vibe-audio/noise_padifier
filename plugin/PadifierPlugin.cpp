@@ -16,8 +16,9 @@
  *   out = wet x sin(pi/2 mix) + dry x cos(pi/2 mix) (dry delayed by the latency)
  *   -> output gain -> bypass crossfade (to the delayed dry signal: same latency).
  *
- * A change of a setting of the response (isIRParam) rebuilds the response in a thread of the
- * plugin (never in the audio thread);
+ * A change of a setting of the response (isIRParam), or of the image (state "image", decoded
+ * outside the audio thread), rebuilds the response in a thread of the plugin (never in the audio
+ * thread);
  * the new response is crossfaded in by the convolver.  activate() builds it at once: rendering
  * starts with the right response.  Mix, width, filters and output go to their new values in
  * 20 ms; a change of pre-delay crossfades from the old delay to the new one in 30 ms.
@@ -303,6 +304,18 @@ protected:
         case kParamLfoDensity:   set(p, "LFO density", "lfodensity", "oct"); break;
         case kParamLfoLowCut:    set(p, "LFO low cut", "lfolowcut", "oct"); break;
         case kParamLfoHighCut:   set(p, "LFO high cut", "lfohighcut", "oct"); break;
+        case kParamImageScale:
+            set(p, "Image scale", "imagescale", "");
+            enumeration(p, kImageScaleNames, 2);
+            break;
+        case kParamImageLow:
+            set(p, "Image low", "imagelow", "Hz");
+            p.hints |= kParameterIsLogarithmic;
+            break;
+        case kParamImageInvert:
+            set(p, "Image invert", "imageinvert", "");
+            p.hints |= kParameterIsBoolean | kParameterIsInteger;
+            break;
         case kParamPhasePitch:
         case kParamPhaseTone:
         case kParamPhaseResonance:
@@ -328,15 +341,21 @@ protected:
         name = kPadifierPresets[index].name;
     }
 
-    // state of the interface (A/B comparison), saved with the project; nothing for the DSP
+    // states saved with the project: the A/B comparison (interface only) and the image of the
+    // response (written by the interface, used by the DSP)
     void initState(const uint32_t index, State& state) override
     {
         if (index >= static_cast<uint32_t>(kStateCount))
             return;
         state.key = kStateKeys[index];
         state.defaultValue = "";
-        state.label = "A/B comparison";
-        state.hints = kStateIsOnlyForUI;
+        if (index == kStateAB)
+        {
+            state.label = "A/B comparison";
+            state.hints = kStateIsOnlyForUI;
+        }
+        else
+            state.label = "Image";
     }
 
     void setState(const char* const key, const char* const value) override
@@ -344,6 +363,17 @@ protected:
         for (int i = 0; i < kStateCount; ++i)
             if (std::strcmp(key, kStateKeys[i]) == 0)
                 fStates[i] = value;
+        if (std::strcmp(key, kStateKeys[kStateImage]) == 0)
+        {
+            PadifierImage::Shared image = PadifierImage::decode(value);   // not in the audio thread
+            {
+                std::lock_guard<std::mutex> lock(fImageMutex);
+                if (image == nullptr && fImage == nullptr)
+                    return;
+                fImage.swap(image);
+            }
+            fIRRequest.fetch_add(1, std::memory_order_release);
+        }   // the previous image is freed here, after the lock
     }
 
     String getState(const char* const key) const override
@@ -560,7 +590,7 @@ private:
     // the response of the current parameters, used at once (fBuildMutex held, not real-time)
     void buildNow()
     {
-        fBuilt = PadifierIR::fromParams(fParams, fRate);
+        fBuilt = PadifierIR::fromParams(fParams, fRate, image());
         fBuiltRequest = fIRRequest.load(std::memory_order_acquire);
         delete fEngine.offer(nullptr);   // a response built before is outdated
         fEngine.setNow(build(fBuilt));
@@ -593,7 +623,7 @@ private:
                     float p[kParamFirstOutput];
                     for (int i = 0; i < kParamFirstOutput; ++i)
                         p[i] = fIRParams[i].load(std::memory_order_relaxed);
-                    const PadifierIR::Settings s = PadifierIR::fromParams(p, fRate);
+                    const PadifierIR::Settings s = PadifierIR::fromParams(p, fRate, image());
                     if (!(s == fBuilt))
                     {
                         fBuilt = s;
@@ -604,6 +634,12 @@ private:
             wake.lock();
             fWake.wait_for(wake, std::chrono::milliseconds(5), [this] { return fQuit; });
         }
+    }
+
+    PadifierImage::Shared image()
+    {
+        std::lock_guard<std::mutex> lock(fImageMutex);
+        return fImage;
     }
 
     void setTargets(const bool ramp)
@@ -643,7 +679,9 @@ private:
     }
 
     float fParams[kParamCount];
-    String fStates[kStateCount];   // strings of the interface, only kept for the host
+    String fStates[kStateCount];   // strings of the states, kept for the host
+    std::mutex fImageMutex;
+    PadifierImage::Shared fImage;  // image of the response (state "image"), under fImageMutex
 
     // the response: parameters for the thread, requests counted by the audio side
     std::atomic<float> fIRParams[kParamFirstOutput];   // all the inputs (those of the response used)
