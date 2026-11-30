@@ -316,6 +316,10 @@ protected:
             set(p, "Image invert", "imageinvert", "");
             p.hints |= kParameterIsBoolean | kParameterIsInteger;
             break;
+        case kParamReverse:
+            set(p, "Reverse", "reverse", "");
+            p.hints |= kParameterIsBoolean | kParameterIsInteger;
+            break;
         case kParamPhasePitch:
         case kParamPhaseTone:
         case kParamPhaseResonance:

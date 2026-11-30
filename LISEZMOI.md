@@ -69,7 +69,8 @@ Numéros des paramètres de 1.0 gardés (Noise → Colour), nouveaux à la suite
 Rhythm, Duty, Attack, Release et la sortie Tempo retirés après la 1.2.0 (numéros décalés, sans
 compatibilité : aucun projet n'emploie les releases, décision de l'utilisateur) ; cibles du LFO et
 phases ajoutées ensuite (après Pre-delay) ; après la 1.4.0, Image scale (log, linear), Image low
-(20-5 000 Hz) et Image invert, sans effet sans image (`AMELIORATIONS.md`, « Après la 1.4.0 »). IMAGE : une image
+(20-5 000 Hz) et Image invert, sans effet sans image, puis Reverse (réponse renversée dans le
+temps une fois faite) (`AMELIORATIONS.md`, « Après la 1.4.0 »). IMAGE : une image
 (état DPF `image`, sauvé avec le projet) multiplie la réponse dans le plan temps-fréquence
 (`PadifierImage.hpp`).
 
@@ -101,7 +102,7 @@ tous les réglages d'un préréglage (Bypass gardé) uniformément sur la course
 logarithmique pour Length, Density, filtres, vitesses), Tune, Chord, Seed, Note et phases en
 entiers ; préréglage affiché « Random » ; `std::mt19937` semé par `std::random_device`.
 **IMAGE** (après la 1.4.0, sous les vu-mètres) : vignette (clic = charger), LOAD (navigateur de
-fichiers de DPF), CLEAR, LOG | LIN, INVERT, bouton LOW ; carte temps-fréquence 310 × 111.
+fichiers de DPF), CLEAR, LOG | LIN, INVERT, bouton LOW ; **REVERSE** en bas d'OUTPUT ; carte temps-fréquence 310 × 111.
 
 ## Compiler
 `./build.sh` (Linux, MinGW-w64 `-posix`, git ; `BENCH=1` : coût du DSP en plus) :

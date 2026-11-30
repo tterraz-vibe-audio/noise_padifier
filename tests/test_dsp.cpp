@@ -14,7 +14,7 @@
  *    after; the old set comes back to be freed.
  * 3. Plugin: latency 256; mix 0 and bypass: the input delayed, exactly; mix 100 % with the
  *    filters off == the convolution with the responses of the parameters, also with Cross, and
- *    with the LFO on the filters (fixed filters then off); a
+ *    with the LFO on the filters (fixed filters then off), reversed; a
  *    change of length rebuilt by the thread and crossfaded in; pre-delay: the wet signal delayed
  *    exactly; low cut, high cut; width 0: L == R; presets finite; meters; FPU state of the caller
  *    restored; image (state "image"): set before the start, the convolution with the response
@@ -427,6 +427,17 @@ static void testPlugin()
     std::snprintf(what, sizeof(what), "LFO on low cut and high cut: the convolution with the swept response, fixed filters "
                   "off (error %.2e of the peak)", e);
     check(e < 1e-5, what);
+
+    // Reverse: the convolution with the reversed response
+    std::copy(v, v + kPresetParamCount, vf);
+    vf[kParamReverse] = 1.0f;
+    vf[kParamPanDepth] = 60.0f;
+    processPlugin(vf, fs, L, R, oL, oR);
+    const PadifierIR::Response irr = PadifierIR::generate(PadifierIR::fromParams(vf, fs));
+    e = std::max(convolutionError(oL, N, [&](size_t t) { return direct(L, irr.h[0][0], t); }, peak),
+                 convolutionError(oR, N, [&](size_t t) { return direct(R, irr.h[1][1], t); }, peak));
+    std::snprintf(what, sizeof(what), "reverse: the convolution with the reversed response (error %.2e of the peak)", e);
+    check(e < 1e-5 && irr.h[0][0].front() != ir.h[0][0].front(), what);
 
     // pre-delay 10 ms: the wet signal 480 samples later, exactly (set before the start)
     neutral(vc);

@@ -13,7 +13,8 @@
  * 5. Damping, bloom, LFO on the tone: levels by band and window against the law.
  * 6. Targets and phases of the LFO: resonance, density, swept low cut and high cut against
  *    their laws; a phase of 90 or 180 degrees moves the motion; settings without effect ignored.
- * 7. Stereo motion and cross: gains of the outputs, energy kept.
+ * 7. Stereo motion and cross: gains of the outputs, energy kept.  Reverse: every response
+ *    reversed exactly.
  * 8. Image (PadifierImage.hpp): reduction of a picture, state text read back; levels of the
  *    response against the law on the log and linear scales, inverted, along the time; scale, Low
  *    and Invert without image ignored.
@@ -522,6 +523,22 @@ static void testStereo()
     std::snprintf(what, sizeof(what), "cross 100 %%: energy per output %.6f, %.6f; cross / direct %.3f (1); largest correlation %.3f",
                   e0, e1, ratio, corr);
     check(r.cross && std::fabs(e0 - 1.0) < 1e-5 && std::fabs(e1 - 1.0) < 1e-5 && std::fabs(ratio - 1.0) < 1e-3 && corr < 0.05, what);
+
+    // reverse: the same responses backwards, bit for bit (cross, motion, damping, chord on)
+    Settings v = base();
+    v.cross = 0.6;
+    v.panDepth = 0.8;
+    v.damping = 3.0;
+    v.tune = 2;
+    const Response f = generate(v);
+    v.reverse = true;
+    const Response b = generate(v);
+    bool mirrored = b.length == f.length && b.cross;
+    for (int i = 0; i < 2; ++i)
+        for (int o = 0; o < 2; ++o)
+            mirrored = mirrored && f.h[i][o].size() == b.h[i][o].size()
+                    && std::equal(f.h[i][o].begin(), f.h[i][o].end(), b.h[i][o].rbegin());
+    check(mirrored, "reverse: the four responses backwards, bit for bit");
 }
 
 // picture w x h, RGBA, from a function of (x, y) giving (grey 0 .. 255, alpha 0 .. 255)

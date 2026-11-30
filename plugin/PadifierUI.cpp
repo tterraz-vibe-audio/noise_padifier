@@ -8,7 +8,8 @@
  * aspect ratio kept).  Five sections, left to right in the order of the signal:
  *   1 SOURCE (colour, density, seed) -> 2 TUNE (off / comb / chord, note, chord, resonance,
  *   vibrato) -> 3 ENVELOPE (length, swell, decay, damping, bloom) -> 4 MOTION (LFO: rate, then
- *   depth and phase on tone, resonance, density, low cut, high cut; stereo motion, cross) -> 5 OUTPUT (mix, output, filters, pre-delay, width),
+ *   depth and phase on tone, resonance, density, low cut, high cut; stereo motion, cross) -> 5 OUTPUT (mix, output, filters, pre-delay, width,
+ *   REVERSE: the response reversed in time),
  * and below, a time-frequency map of the response (an image, made again only when the
  * response or the theme changes), the spectrum of the pad and the meters.
  * Knobs: drag vertically (Shift = fine), mouse wheel, double-click or Ctrl+click = default,
@@ -191,6 +192,7 @@ static const Rect kImageLoad  = { 940, 684, 56, 22 };
 static const Rect kImageClear = { 1000, 684, 56, 22 };
 static const Rect kImageScale = { 940, 714, 64, 22 };    // LOG | LIN
 static const Rect kImageInvert = { 1008, 714, 48, 22 };
+static const Rect kReverse = { 1003, 446, 164, 18 };   // OUTPUT, under pre-delay and width
 
 enum { kKnobColour = 0, kKnobDensity, kKnobSeed, kKnobNote, kKnobResonance, kKnobLfoPitch, kKnobLength,
        kKnobSwell, kKnobDecay, kKnobDamping, kKnobBloom, kKnobLfoRate, kKnobLfoTone, kKnobLfoResonance,
@@ -347,7 +349,7 @@ static const float kMeterY[3] = { 606.0f, 624.0f, 642.0f };   // IN, PAD, OUT
 enum {
     kZoneTune = 0, kZoneTuneInfo, kZoneEnvInfo, kZoneMap, kZoneTonePlot, kZonePreset,
     kZoneBypass, kZoneTheme, kZoneAB, kZoneCopy, kZoneIn, kZoneWet, kZoneOut, kZoneRandom,
-    kZoneImageThumb, kZoneImageLoad, kZoneImageClear, kZoneImageScale, kZoneImageInvert, kNumZones
+    kZoneImageThumb, kZoneImageLoad, kZoneImageClear, kZoneImageScale, kZoneImageInvert, kZoneReverse, kNumZones
 };
 
 struct Zone {
@@ -407,6 +409,10 @@ static const Zone kZones[kNumZones] = {
     { kImageInvert, "INVERT",
       "Inverts the grey levels: a dark drawing on a light background is then heard (and seen) as a "
       "light drawing on silence. Transparent parts, black, become white." },
+    { kReverse, "REVERSE",
+      "Plays the response backwards once it is built (stereo motion included): every sound swells up "
+      "to the end of the response, as a reverse reverb; an image is mirrored left to right. The "
+      "envelope knobs keep their meaning on the response before it is reversed." },
 };
 
 static const int kHoverZoneBase = 100;
@@ -542,6 +548,9 @@ protected:
         {
             fDemoImageDone = true;
             loadImage(PADIFIER_UI_DEMO_IMAGE);
+# ifdef PADIFIER_UI_DEMO_REVERSE
+            setOnce(kParamReverse, 1.0f);
+# endif
 # ifdef PADIFIER_UI_DEMO_IMAGE_INVERT
             setOnce(kParamImageInvert, 1.0f);
 # endif
@@ -672,6 +681,7 @@ protected:
         if (kImageClear.contains(x, y)) { clearImage(); return true; }
         if (kImageScale.contains(x, y)) { setOnce(kParamImageScale, segmentAt(kImageScale, x, 2)); return true; }
         if (kImageInvert.contains(x, y)) { toggle(kParamImageInvert); return true; }
+        if (kReverse.contains(x, y)) { toggle(kParamReverse); return true; }
 
         if (k < 0)
             return false;
@@ -1100,7 +1110,7 @@ private:
             const PadifierRange& r = kPadifierRanges[i];
             if (!isPresetParam(i) || i == kParamImageScale || i == kParamImageLow || i == kParamImageInvert)
                 values[i] = fValues[i];   // bypass; the image is kept, and how it is laid out
-            else if (whole(i) || (i >= kParamPhasePitch && i <= kParamPhaseHighCut))
+            else if (whole(i) || (i >= kParamPhasePitch && i <= kParamPhaseHighCut) || i == kParamReverse)
             {
                 std::uniform_int_distribution<int> pick(static_cast<int>(r.min), static_cast<int>(r.max));
                 values[i] = static_cast<float>(pick(fRandom));
@@ -1459,9 +1469,13 @@ private:
                 std::snprintf(buf, size, "%s", f);
             break;
         case kParamSwell:
-            secondsText(irSettings().swell * irSettings().length, f, sizeof(f));
-            std::snprintf(buf, size, detail ? "%.0f %% (peak at %s)" : "%.0f %%", v, f);
+        {
+            const PadifierIR::Settings st = irSettings();
+            secondsText(st.reverse ? (1.0 - st.swell) * st.length : st.swell * st.length, f, sizeof(f));
+            std::snprintf(buf, size, detail ? (st.reverse ? "%.0f %% (peak at %s, reversed)" : "%.0f %% (peak at %s)")
+                                            : "%.0f %%", v, f);
             break;
+        }
         case kParamDecay:
             if (detail)
             {
@@ -1969,14 +1983,18 @@ private:
 
         const PadifierIR::Settings st = irSettings();
         const float cx = r.x + r.w * 0.5f;
-        char a[32], b[128];
-        label(cx, 388, 9.5f, fT->dim, ALIGN_CENTER | ALIGN_MIDDLE, "PEAK OF THE ENVELOPE", 1.2f);
-        secondsText(st.swell * st.length, a, sizeof(a));
+        char a[32], b[160];
+        // reversed: times mirrored, t -> length - t
+        const double L = st.length;
+        const auto at = [&](const double t) { return st.reverse ? L - t : t; };
+        label(cx, 388, 9.5f, fT->dim, ALIGN_CENTER | ALIGN_MIDDLE,
+              st.reverse ? "PEAK OF THE ENVELOPE (REVERSED)" : "PEAK OF THE ENVELOPE", 1.2f);
+        secondsText(at(st.swell * L), a, sizeof(a));
         if (st.bloom != 0.0)
         {
             char lo[32], hi[32];
-            secondsText(PadifierIR::peakTime(st, 125.0), lo, sizeof(lo));
-            secondsText(PadifierIR::peakTime(st, 8000.0), hi, sizeof(hi));
+            secondsText(at(PadifierIR::peakTime(st, 125.0)), lo, sizeof(lo));
+            secondsText(at(PadifierIR::peakTime(st, 8000.0)), hi, sizeof(hi));
             std::snprintf(b, sizeof(b), "%s   (125 Hz %s, 8 kHz %s)", a, lo, hi);
             label(cx, 410, 15, fT->gold, ALIGN_CENTER | ALIGN_MIDDLE, b, 0.5f);
         }
@@ -1985,7 +2003,17 @@ private:
         char c[32];
         secondsText(st.length, a, sizeof(a));
         secondsText(PadifierIR::fallStart(st, st.swell * st.length), c, sizeof(c));
-        if (st.decay <= 0.0)
+        if (st.reverse)
+        {
+            char p0[32];
+            secondsText(at(st.swell * L), p0, sizeof(p0));
+            secondsText(at(PadifierIR::fallStart(st, st.swell * L)), c, sizeof(c));
+            if (st.decay <= 0.0)
+                std::snprintf(b, sizeof(b), "full from 0, fades out from %s to %s", p0, a);
+            else
+                std::snprintf(b, sizeof(b), "full at %s, fades out from %s to %s", c, p0, a);
+        }
+        else if (st.decay <= 0.0)
             std::snprintf(b, sizeof(b), "held to the end (%s)", a);
         else if (st.damping > 0.0)
             std::snprintf(b, sizeof(b), "falls from %s to -60 dB at %s (%.0f dB at 8 kHz)", c, a, PadifierIR::endDb(st, 8000.0));
@@ -2039,6 +2067,7 @@ private:
             drawKnob(k);
         divider(r.x + 12, r.x + r.w - 12, 222);
         divider(r.x + 12, r.x + r.w - 12, 337);
+        button(kReverse, fValues[kParamReverse] > 0.5f, "REVERSE", 9.0f);
     }
 
     // box of a list: label below, as a knob; faint while it has no effect
@@ -2324,7 +2353,7 @@ private:
         std::vector<unsigned char> rgba(static_cast<size_t>(kMapW) * kMapH * 4);
         for (int x = 0; x < kMapW; ++x)
         {
-            const double t = (x + 0.5) / kMapW * st.length;
+            const double t = st.reverse ? (1.0 - (x + 0.5) / kMapW) * st.length : (x + 0.5) / kMapW * st.length;
             const double common = spectral ? PadifierIR::endFade(st, t) : PadifierIR::envelope(st, t);
             for (int y = 0; y < kMapH; ++y)
             {
@@ -2539,7 +2568,7 @@ private:
                     beginPath();
                     for (int j = 0; j <= 80; ++j)
                     {
-                        const double t = L * j / 80.0;
+                        const double t = st.reverse ? L * (80 - j) / 80.0 : L * j / 80.0;
                         const double hz = k * f * std::exp2(st.lfoPitch * PadifierIR::lfo(st, t, PadifierIR::kLfoPitch) / 12.0);
                         if (j == 0)
                             moveTo(r.x, fy(hz));
@@ -2555,7 +2584,7 @@ private:
         // peak of the envelope (dashed), without bloom
         if (st.bloom == 0.0)
         {
-            const float xp = r.x + r.w * static_cast<float>(st.swell);
+            const float xp = r.x + r.w * static_cast<float>(st.reverse ? 1.0 - st.swell : st.swell);
             beginPath();
             for (float yy = r.y; yy < r.y + r.h; yy += 6.0f)
             {

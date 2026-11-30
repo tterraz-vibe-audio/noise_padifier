@@ -60,6 +60,7 @@ enum PadifierParam {
     kParamImageScale,     // frequency scale of the image: 0 log, 1 linear
     kParamImageLow,       // frequency of the bottom of the image, Hz
     kParamImageInvert,    // 1: grey levels inverted (a dark drawing on a light background)
+    kParamReverse,        // 1: the response reversed in time once built (reverse reverb)
     // outputs
     kParamMeterIn,        // input peak, dBFS
     kParamMeterWet,       // wet peak, dBFS
@@ -110,6 +111,7 @@ static const PadifierRange kPadifierRanges[kParamCount] = {
     {   0.0f,     1.0f,     0.0f },   // image scale: log
     {  20.0f,  5000.0f,   100.0f },   // image low, Hz
     {   0.0f,     1.0f,     0.0f },   // image invert: off
+    {   0.0f,     1.0f,     0.0f },   // reverse: off
     { -60.0f,     6.0f,   -60.0f },   // meter in
     { -60.0f,     6.0f,   -60.0f },   // meter wet
     { -60.0f,     6.0f,   -60.0f },   // meter out
@@ -124,7 +126,7 @@ static const float kDensitySmooth = 10000.0f; // density at its maximum: Gaussia
 static inline bool isIRParam(const int i)
 {
     return i == kParamColour || i == kParamLength || i == kParamSwell || i == kParamDecay || i == kParamSeed
-        || (i >= kParamDensity && i <= kParamCross) || (i >= kParamLfoResonance && i <= kParamImageInvert)
+        || (i >= kParamDensity && i <= kParamCross) || (i >= kParamLfoResonance && i <= kParamReverse)
         || i == kParamLowCut || i == kParamHighCut;
 }
 

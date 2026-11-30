@@ -44,7 +44,8 @@
  * cross stream x sin(c pi / 4), c = Cross: an input with uncorrelated channels keeps its level.
  * The streams are computed in parallel threads (never in the audio thread).
  * Last, stereo motion: output o multiplied by sqrt(2) cos (left) or sin (right) of
- * pi/4 + depth pi/4 sin(2 pi pan rate t).
+ * pi/4 + depth pi/4 sin(2 pi pan rate t).  With Reverse, every response is then reversed in time
+ * (h(n) -> h(N - 1 - n)): the pad swells up to the end of the response, as a reverse reverb.
  * LFO: lfo(t) = sin(2 pi LFO rate t + phase of the target), phase 0, 90, 180 or 270 degrees.
  */
 #ifndef PADIFIER_NOISE_IR_HPP_INCLUDED
@@ -95,6 +96,7 @@ struct Settings {
     int imageScale = 0;      // 0 log, 1 linear
     double imageLow = 100.0; // Hz, bottom of the image
     bool imageInvert = false;  // grey levels inverted
+    bool reverse = false;    // the responses reversed in time once built
     double fs = 48000.0;
 };
 
@@ -143,6 +145,7 @@ static inline Settings fromParams(const float* const p, const double fs, const P
     s.imageScale = PadifierLaw::choice(p[kParamImageScale], 2);
     s.imageLow = param(p, kParamImageLow);
     s.imageInvert = p[kParamImageInvert] > 0.5f;
+    s.reverse = p[kParamReverse] > 0.5f;
     s.fs = fs;
     // settings without effect are set to their defaults, so that they do not cause a rebuild
     const Settings d;
@@ -193,7 +196,7 @@ static inline bool operator==(const Settings& a, const Settings& b)
         && a.lowCut == b.lowCut && a.highCut == b.highCut
         && std::equal(a.phase, a.phase + kLfoTargets, b.phase) && a.panRate == b.panRate && a.panDepth == b.panDepth && a.cross == b.cross
         && a.image == b.image && a.imageScale == b.imageScale && a.imageLow == b.imageLow
-        && a.imageInvert == b.imageInvert
+        && a.imageInvert == b.imageInvert && a.reverse == b.reverse
         && a.fs == b.fs;
 }
 
@@ -734,6 +737,11 @@ static inline Response generate(const Settings& s)
             hd[i] = static_cast<float>(d[i] * direct * p);
             if (r.cross)
                 hc[i] = static_cast<float>(c[i] * cross * p);
+        }
+        if (s.reverse)
+        {
+            std::reverse(hd.begin(), hd.end());
+            std::reverse(hc.begin(), hc.end());
         }
     }
     return r;

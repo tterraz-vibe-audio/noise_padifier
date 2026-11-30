@@ -140,6 +140,17 @@ fixe sur le bruit équivaut exactement au même filtre sur la sortie.
   préréglages identiques au bit sans image ; `test_ir` (inversée : 60 dB de l'autre côté de la
   frontière ; sans image ignoré) ; tous les tests ; validateur 47/47 Linux et Windows ; capture
   sous Wine (image à fond blanc inversée).
+- **REVERSE** (même session, demande de l'utilisateur : « inverser la réponse gauche-droite après
+  sa construction », précisé : renverser dans le temps) : paramètre `kParamReverse` (booléen, après
+  Image invert) ; `generate` renverse les quatre réponses une fois faites (mouvement stéréo compris)
+  : réverbération inversée, image en miroir. Bouton REVERSE en bas de la section OUTPUT (sous
+  Pre-delay et Width) ; carte, ligne du pic et notes des peignes en miroir ; lecture de
+  l'enveloppe « (REVERSED) » : pic en Length - Swell, « full at …, fades out from … to … » ;
+  bulle de Swell. Tiré par RANDOM (0 ou 1) ; clé `reverse`. Réglage de capture
+  `-DPADIFIER_UI_DEMO_REVERSE` (avec `PADIFIER_UI_DEMO_IMAGE`). Vérifié : préréglages identiques
+  au bit sans Reverse ; `test_ir` (les quatre réponses renversées au bit près, avec Cross, mouvement,
+  Damping, accord) ; `test_dsp` (sortie = convolution avec la réponse renversée) ; tous les tests ;
+  validateur 47/47 Linux et Windows ; capture sous Wine.
 - Reste : navigateur de fichiers essayé dans un vrai hôte (Windows et Linux, non essayé : pas de
   clic ici) ; écoute ; manuels FR/EN, README, captures à la release.
 
