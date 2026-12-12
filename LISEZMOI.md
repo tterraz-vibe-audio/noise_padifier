@@ -106,6 +106,13 @@ entiers ; préréglage affiché « Random » ; `std::mt19937` semé par `std::ra
 **IMAGE** (après la 1.4.0, sous les vu-mètres) : vignette (clic = charger), LOAD (navigateur de
 fichiers de DPF), CLEAR, LOG | LIN, INVERT, bouton LOW ; **REVERSE** en bas d'OUTPUT ; carte temps-fréquence 310 × 111.
 
+## Logo
+
+`doc/logo/` : `logo.svg` (icône carrée 512 × 512, sans texte) et `logo_512.png`, `logo_256.png`,
+`logo_64.png` ; bruit (grains, traits) qui se lisse en ondes de gauche à droite, couleurs du thème Dusk. Validé le 2026-12-12. Refait par `../logos/faire_logos.py DOSSIER` (hors
+dépôt, commun aux quatre greffons ; PNG par `inkscape logo.svg -o logo_512.png -w 512`). Pas encore employé
+(README, installateur, page de l'organisation).
+
 ## Compiler
 `./build.sh` (Linux, MinGW-w64 `-posix`, git ; `BENCH=1` : coût du DSP en plus) :
 1. DPF au commit testé (`4238e1c`, copie de celui de Tinplate) et `patches/` (correctif VST3 de
