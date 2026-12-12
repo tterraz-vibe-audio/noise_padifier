@@ -1,3 +1,5 @@
+<p align="center"><img src="doc/logo/logo_256.png" width="128" alt="Noise Padifier logo"></p>
+
 # Noise Padifier
 
 A convolution pad effect for VST3, CLAP and LV2: the input is convolved with **shaped noise**
